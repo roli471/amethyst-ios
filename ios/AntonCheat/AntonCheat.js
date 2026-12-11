@@ -28,10 +28,8 @@
     slide: null,
     key: "",
     autoTapDone: {},
-    autoWinDone: {},
     auto: false,
-    collapsed: false,
-    winPressedFor: null
+    collapsed: false
   };
 
   // ---------- utils ----------
@@ -77,16 +75,6 @@
     return out;
   }
 
-  function minusTokens(text) {
-    var out = [];
-    var parts = String(text == null ? "" : text).split(/\s+/);
-    for (var i = 0; i < parts.length; i++) {
-      var p = parts[i];
-      if (p.indexOf("--") === 0) out.push(plain(p.slice(2)));
-    }
-    return out;
-  }
-
   function allTokens(text) {
     var parts = String(text == null ? "" : text).split(/\s+/);
     var out = [];
@@ -98,35 +86,40 @@
     return out.filter(Boolean);
   }
 
-  function gapContents(text) {
+  function gapAnswers(text) {
     var s = String(text == null ? "" : text);
     var out = [];
     var i = 0;
     while (i < s.length) {
-      var start = s.indexOf("((", i);
-      if (start === -1) break;
-      var j = start + 2;
-      while (j < s.length && !(s.charAt(j) === ")" && s.charAt(j + 1) === ")")) j++;
-      out.push(s.slice(start + 2, j));
-      i = j + 2;
+      var tagAt = s.indexOf("<gap>", i);
+      var parenAt = s.indexOf("((", i);
+      if (tagAt === -1 && parenAt === -1) break;
+
+      var start;
+      var close;
+      if (tagAt !== -1 && (parenAt === -1 || tagAt < parenAt)) {
+        start = tagAt + 5;
+        close = s.indexOf("</gap>", start);
+        if (close === -1) break;
+      } else {
+        start = parenAt + 2;
+        var j = start;
+        while (j < s.length && !(s.charAt(j) === ")" && s.charAt(j + 1) === ")")) j++;
+        if (j >= s.length) break;
+        close = j;
+      }
+
+      var inner = s.slice(start, close);
+      var plus = plusTokens(inner);
+      if (plus.length) {
+        out.push(unique(plus).join(" / "));
+      } else {
+        var clean = plain(inner.replace(/^--/g, ""));
+        if (clean) out.push(clean);
+      }
+      i = close + 1;
     }
     return out;
-  }
-
-  function gapAnswers(text) {
-    var contents = gapContents(text);
-    var answers = [];
-    for (var i = 0; i < contents.length; i++) {
-      var c = contents[i];
-      var plus = plusTokens(c);
-      if (plus.length) {
-        answers.push(plus.join(" / "));
-      } else {
-        var clean = plain(c.replace(/--/g, ""));
-        if (clean) answers.push(clean);
-      }
-    }
-    return answers;
   }
 
   function tagContents(text, tag) {
@@ -165,16 +158,28 @@
     return list.map(function (v, i) { return (i + 1) + ". " + v; }).join("\n");
   }
 
-  function escapeHtml(value) {
-    return String(value == null ? "" : value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
-  }
-
   function scriptValue(obj, name) {
     if (!obj) return null;
     try { return obj[name]; } catch (e) { return null; }
+  }
+
+  function allAtomTexts(collection) {
+    if (!collection) return [];
+    var out = [];
+    if (Array.isArray(collection)) {
+      for (var i = 0; i < collection.length; i++) {
+        var a = collection[i];
+        if (a && typeof a.b === "string") out.push(a.b);
+      }
+      return out;
+    }
+    if (typeof collection.b === "string") return [collection.b];
+    var keys = Object.keys(collection);
+    for (var k = 0; k < keys.length; k++) {
+      var v = collection[keys[k]];
+      if (v && typeof v.b === "string") out.push(v.b);
+    }
+    return out;
   }
 
   // ---------- answer extraction ----------
@@ -247,26 +252,12 @@
       case "lsg": {
         var texts = [];
         var atomList = [];
-        if (trainer === "gap" || trainer === "gapMulti") atomList = [atom && atom.b];
-        else if (Array.isArray(atom)) atomList = atom.map(function (a) { return a && a.b; });
-        else if (atom && atom.b != null) atomList = [atom.b];
-        else if (atom && typeof atom === "object") {
-          atomList = Object.keys(atom).map(function (k) { return atom[k] && atom[k].b; });
-        }
+        if (trainer === "gap") atomList = [atom && atom.b];
+        else if (trainer === "gapMulti") atomList = allAtomTexts(collection);
+        else if (trainer === "table") atomList = allAtomTexts(collection).filter(function (x) { return x.indexOf("((") !== -1 || x.indexOf("<gap") !== -1; });
+        else atomList = allAtomTexts(collection);
         for (var i = 0; i < atomList.length; i++) {
-          var gapText = "";
-          if (trainer === "gapMulti") {
-            var inner = tagContents(atomList[i], "gap");
-            var innerAnswers = [];
-            for (var g = 0; g < inner.length; g++) {
-              var pa = plusTokens(inner[g]);
-              if (pa.length) innerAnswers.push(pa.join(" / "));
-              else innerAnswers.push(plain(inner[g]));
-            }
-            gapText = innerAnswers.join("; ");
-          } else {
-            gapText = gapAnswers(atomList[i]).join(" | ");
-          }
+          var gapText = gapAnswers(atomList[i]).join(" | ");
           if (gapText) texts.push(gapText);
         }
         answer = texts.join("\n");
