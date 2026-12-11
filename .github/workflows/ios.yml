@@ -1,0 +1,73 @@
+name: ios
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: install xcodegen
+        run: brew install xcodegen
+
+      - name: generate project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: archive
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project AntonCheat.xcodeproj \
+            -scheme AntonCheat \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/AntonCheat.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ENABLE_BITCODE=NO \
+            archive
+
+      - name: package ipa
+        working-directory: ios
+        run: |
+          rm -rf Payload AntonCheat.ipa
+          mkdir -p Payload
+          cp -R build/AntonCheat.xcarchive/Products/Applications/AntonCheat.app Payload/
+          # Strip the archive's code signature so the IPA is genuinely unsigned.
+          rm -rf Payload/AntonCheat.app/_CodeSignature
+          find Payload/AntonCheat.app -name "*.mobileprovision" -delete
+          zip -qry AntonCheat.ipa Payload
+          cp AntonCheat.ipa "$GITHUB_WORKSPACE/AntonCheat-ios.ipa"
+          ls -lh "$GITHUB_WORKSPACE/AntonCheat-ios.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AntonCheat-ios
+          path: AntonCheat-ios.ipa
+          if-no-files-found: error
+          retention-days: 30

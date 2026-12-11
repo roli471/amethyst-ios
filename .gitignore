@@ -1,0 +1,10 @@
+.DS_Store
+*.xcuserstate
+xcuserdata/
+DerivedData/
+ios/build/
+ios/*.xcodeproj
+ios/*.xcworkspace
+ios/AntonCheat/Info.plist
+dist/*.ipa
+!dist/.gitkeep

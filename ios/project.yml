@@ -1,0 +1,52 @@
+name: AntonCheat
+options:
+  bundleIdPrefix: llc.olltaterfx
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+
+targets:
+  AntonCheat:
+    type: application
+    platform: iOS
+    sources:
+      - path: AntonCheat
+        excludes:
+          - Info.plist
+          - AntonCheat.js
+      - path: AntonCheat/AntonCheat.js
+        buildPhase: resources
+    info:
+      path: AntonCheat/Info.plist
+      properties:
+        CFBundleDisplayName: Anton Cheat
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: llc.olltaterfx.antoncheat
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        ENABLE_BITCODE: "NO"
+        SUPPORTS_MACCATALYST: "NO"
+
+schemes:
+  AntonCheat:
+    build:
+      targets:
+        AntonCheat: all
+    run:
+      config: Release
+    archive:
+      config: Release

@@ -1,0 +1,81 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "release tag, e.g. v1.0.0"
+        required: true
+        default: "v1.0.0"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 40
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: install xcodegen
+        run: brew install xcodegen
+
+      - name: generate project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: archive
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project AntonCheat.xcodeproj \
+            -scheme AntonCheat \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/AntonCheat.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ENABLE_BITCODE=NO \
+            archive
+
+      - name: package ipa
+        working-directory: ios
+        run: |
+          rm -rf Payload AntonCheat.ipa
+          mkdir -p Payload
+          cp -R build/AntonCheat.xcarchive/Products/Applications/AntonCheat.app Payload/
+          rm -rf Payload/AntonCheat.app/_CodeSignature
+          find Payload/AntonCheat.app -name "*.mobileprovision" -delete
+          zip -qry AntonCheat.ipa Payload
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp AntonCheat.ipa "$GITHUB_WORKSPACE/dist/AntonCheat-ios.ipa"
+          ls -lh "$GITHUB_WORKSPACE/dist/AntonCheat-ios.ipa"
+
+      - name: publish
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release create "$TAG" \
+            dist/AntonCheat-ios.ipa \
+            --repo "${{ github.repository }}" \
+            --title "Anton Cheat $TAG" \
+            --notes "Unsigned iOS IPA. Sideload with AltStore / Sideloadly / TrollStore. On-device answer panel, auto tap, win level." \
+            --latest \
+            || gh release upload "$TAG" dist/AntonCheat-ios.ipa \
+                 --repo "${{ github.repository }}" --clobber
