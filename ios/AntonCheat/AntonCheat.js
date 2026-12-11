@@ -809,23 +809,27 @@
     var buttons = visibleButtons(slide);
     if (!buttons.length) return;
 
-    var hits = 0;
+    var exact = [];
+    var loose = [];
     for (var i = 0; i < buttons.length; i++) {
       var el = buttons[i];
       var label = normLabel(el.textContent);
       var labelSqueezed = squeeze(el.textContent);
-      var match = wanted.some(function (w) {
-        if (label === w) return true;
-        if (labelSqueezed.length && labelSqueezed === squeeze(w)) return true;
-        if (label.length < 2 || w.length < 2) return false;
-        return label.indexOf(w) !== -1 || w.indexOf(label) !== -1;
-      });
-      if (match) {
-        tapElement(el);
-        hits++;
+      var isExact = false;
+      var isLoose = false;
+      for (var w = 0; w < wanted.length; w++) {
+        var want = wanted[w];
+        if (label === want) isExact = true;
+        else if (labelSqueezed && labelSqueezed === squeeze(want)) isExact = true;
+        else if (label.length >= 2 && want.length >= 2 &&
+                 (label.indexOf(want) !== -1 || want.indexOf(label) !== -1)) isLoose = true;
       }
+      if (isExact) exact.push(el);
+      else if (isLoose) loose.push(el);
     }
-    if (hits) state.autoTapDone[key] = true;
+    var targets = exact.length ? exact : loose;
+    for (var t = 0; t < targets.length; t++) tapElement(targets[t]);
+    if (targets.length) state.autoTapDone[key] = true;
   }
 
   function winLevel(lp) {
