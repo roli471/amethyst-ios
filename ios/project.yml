@@ -29,6 +29,8 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        NSMicrophoneUsageDescription: "ANTON speaking exercises use the microphone."
+        NSCameraUsageDescription: "ANTON may use the camera for picture exercises."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: llc.olltaterfx.antoncheat

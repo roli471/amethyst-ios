@@ -525,8 +525,9 @@
     host.style.zIndex = "2147483647";
     host.style.left = "0";
     host.style.top = "0";
-    host.style.width = "0";
-    host.style.height = "0";
+    host.style.width = "100%";
+    host.style.height = "100%";
+    host.style.pointerEvents = "none";
 
     root = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
 
@@ -535,7 +536,7 @@
       ":host { all: initial; }",
       "* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }",
       ".wrap { position: fixed; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); width: min(390px, calc(100vw - 20px));",
-      "  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 13px; color: #f2f2f2; }",
+      "  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 13px; color: #f2f2f2; pointer-events: auto; }",
       ".panel { background: rgba(20, 20, 22, 0.97); border: 1px solid rgba(255,255,255,0.14); border-radius: 14px;",
       "  box-shadow: 0 12px 40px rgba(0,0,0,0.5); overflow: hidden; backdrop-filter: blur(14px); }",
       ".hdr { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: rgba(255,255,255,0.06);",
@@ -562,7 +563,7 @@
       ".btn:active { transform: translateY(1px); }",
       ".bubble { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px;",
       "  border-radius: 50%; background: #8ef0c0; color: #101014; display: flex; align-items: center; justify-content: center;",
-      "  font-weight: 900; font-size: 13px; letter-spacing: .02em; box-shadow: 0 8px 24px rgba(0,0,0,0.45); border: 2px solid rgba(0,0,0,0.25); }",
+      "  font-weight: 900; font-size: 13px; letter-spacing: .02em; box-shadow: 0 8px 24px rgba(0,0,0,0.45); border: 2px solid rgba(0,0,0,0.25); pointer-events: auto; }",
       ".hidden { display: none !important; }"
     ].join("\n");
     root.appendChild(css);
@@ -751,6 +752,10 @@
       .trim();
   }
 
+  function squeeze(value) {
+    return normLabel(value).replace(/\s+/g, "");
+  }
+
   function labelsOf(info) {
     return String(info.answer || "")
       .split("\n")
@@ -808,8 +813,10 @@
     for (var i = 0; i < buttons.length; i++) {
       var el = buttons[i];
       var label = normLabel(el.textContent);
+      var labelSqueezed = squeeze(el.textContent);
       var match = wanted.some(function (w) {
         if (label === w) return true;
+        if (labelSqueezed.length && labelSqueezed === squeeze(w)) return true;
         if (label.length < 2 || w.length < 2) return false;
         return label.indexOf(w) !== -1 || w.indexOf(label) !== -1;
       });
