@@ -2618,6 +2618,7 @@
     else out = s * mult;
     var floor = Number(s2.scoreFloor);
     if (isFinite(floor) && floor > 0) out = Math.max(out, floor);
+    if (game.type === "percentage") out = Math.min(100, out);
     if (game.type === "time" || game.type === "float") return Math.round(out * 100) / 100;
     if (game.type === "percentage") return Math.round(out);
     return Math.round(out);
