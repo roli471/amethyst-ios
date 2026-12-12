@@ -20,8 +20,8 @@ targets:
       path: AntonCheat/Info.plist
       properties:
         CFBundleDisplayName: anton
-        CFBundleShortVersionString: "2.0.0"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "2.0.1"
+        CFBundleVersion: "4"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -34,8 +34,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: llc.olltaterfx.antoncheat
-        MARKETING_VERSION: "2.0.0"
-        CURRENT_PROJECT_VERSION: "3"
+        MARKETING_VERSION: "2.0.1"
+        CURRENT_PROJECT_VERSION: "4"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         CODE_SIGNING_ALLOWED: "NO"

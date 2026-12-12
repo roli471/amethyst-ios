@@ -10,7 +10,7 @@ keeps the current slide on `app.currentPage.levelPlayer`. The injector reads
 those live objects, shows the answer for the slide on screen, can press the
 correct choices, finish a level, and hook the shared game score log.
 
-**Version:** 2.0.0 (build 3) · **Display name:** anton
+**Version:** 2.0.1 (build 4) · **Display name:** anton
 
 ## Install
 
@@ -24,7 +24,7 @@ Five tabs, 100+ controls, all stored locally.
 | Tab | What is there |
 | --- | --- |
 | **LESSON** | Live trainer, instruction, answer, auto tap, auto advance, auto solve, win level, slow complete, copy/speak answer, answers sheet, history, tap delay, retries, advance delay, hide wrong, highlight correct, answer glow, large answer, privacy blur |
-| **GAMES** | Score multiplier, exact score, score floor, inject score, game HUD, infinite tries, auto retry, game speed, game sound, pause, resume, retry scene, score log, catalogue |
+| **GAMES** | Score multiplier, exact score, score floor, zero score, inject score, game HUD, infinite tries, auto retry, game speed, game sound, pause, resume, retry scene, score log, catalogue |
 | **TOOLS** | Bulk finish and slow finish, all answers, copy all, history, URL/level copy, state dump, debug log, confetti/beep/haptic tests, reload injector |
 | **STYLE** | Six themes, eight accents, opacity, width, radius, font size, bubble size, blur, shadows, dim, warm, contrast, reduce transparency, compact panel, rainbow border, animations, clock, version, footer, stats |
 | **MORE** | Stream proof, hide in background, panic gesture, hide native bar, keep awake, screenshot alert, stream minimal, ghost now / 5s, haptics, UI sounds, update link, reset everything |
@@ -61,6 +61,10 @@ pixi arcade games and DOM-based games such as Echo Master.
 - **Score Multiplier** scales the submitted score. Points and float multiply,
   percentage is capped at 100, time/ascending divides (lower is better).
 - **Exact Score** overrides the submitted value; **Score Floor** sets a minimum.
+- **Zero Score** (or the `ZERO` footer button) forces every score display to 0:
+  the top bar, the result popup, your highscore row and the highscore table.
+  It is display-only and local to the device; the score actually submitted and
+  the server copy stay unchanged. Toggle it off to see live values again.
 - **Inject Score Now** submits through the game's own path (pixi highscore or
   the global log).
 - **Infinite Tries** pushes tries to 99 in the top bar and pixi app.

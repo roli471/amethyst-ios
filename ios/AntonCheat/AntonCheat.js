@@ -13,9 +13,9 @@
 
   if (window.__antonCheatLoaded) return;
   window.__antonCheatLoaded = true;
-  window.__antonCheatVersion = "2.0.0";
+  window.__antonCheatVersion = "2.0.1";
 
-  var VERSION = "2.0.0";
+  var VERSION = "2.0.1";
   var HOST_ID = "anton-cheat-host";
   var CFG_KEY = "anton-cheat-cfg-v2";
   var STATS_KEY = "anton-cheat-stats-v1";
@@ -64,6 +64,7 @@
     toastSlide: false,
     scoreMultiplier: 1,
     scoreFloor: 0,
+    zeroScores: false,
     exactScore: "",
     useExactScore: false,
     infiniteTries: false,
@@ -1283,7 +1284,8 @@
     foot.innerHTML =
       '<button class="btn" data-role="win">WIN</button>' +
       '<button class="btn alt" data-role="slow">SLOW</button>' +
-      '<button class="btn alt" data-role="auto">AUTO</button>';
+      '<button class="btn alt" data-role="auto">AUTO</button>' +
+      '<button class="btn alt" data-role="zero">ZERO</button>';
     panel.appendChild(foot);
 
     var bubble = h("button", "bubble hidden", state.settings.bubbleLabel || "a");
@@ -1334,6 +1336,7 @@
     els.win = byRole("win");
     els.slow = byRole("slow");
     els.auto = byRole("auto");
+    els.zero = byRole("zero");
 
     // The app's own page swipe listens on body. Stop touch/mouse starts inside
     // the panel so dragging never flips a page, while the controls still fire.
@@ -1425,6 +1428,10 @@
       if (state.settings.autoTap && state.lp && state.slide && state.info) {
         scheduleAuto(state.lp, state.slide, state.info);
       }
+    });
+    on(els.zero, "click", function (e) {
+      e.preventDefault();
+      toggleZeroScores();
     });
 
     var drag = null;
@@ -1558,6 +1565,10 @@
     els.auto.textContent = state.settings.autoTap ? "AUTO ON" : "AUTO";
     els.slow.textContent = state.slow.running ? "STOP" : "SLOW";
     els.slow.classList.toggle("on", !!state.slow.running);
+    if (els.zero) {
+      els.zero.textContent = state.settings.zeroScores ? "ZERO ON" : "ZERO";
+      els.zero.classList.toggle("on", !!state.settings.zeroScores);
+    }
   }
 
   function setCollapsed(v) {
@@ -2043,7 +2054,7 @@
 
     var about = addGroup(els.body, "About");
     addInfo(about, "Version", VERSION);
-    addInfo(about, "Build", "2.0.0");
+    addInfo(about, "Build", "2.0.1");
     addInfo(about, "Repo", "Ropro15/anton-cheat");
     addStatic(about, "Gestures", "Drag header to move. Collapse with -. Long-press the bubble to vanish. Triple-tap anywhere to restore.");
     addButton(about, "Update", "Open the latest release page.", function () {
@@ -2125,6 +2136,9 @@
     addToggle(score, "useExactScore", "Exact Score", "Override the score with the value below.");
     addText(score, "exactScore", "Score Value", "Example: 9999 or 3.4 for time games.", "9999");
     addNumber(score, "scoreFloor", "Score Floor", "Never submit below this value.", "0");
+    addToggle(score, "zeroScores", "Zero Score", "Show 0 for your game result, highscore row and top bar. Local only; the server keeps its copy.", function (on) {
+      setZeroScores(on, true);
+    });
     addButton(score, "Inject Score Now", "Submit the configured score through the game's own path.", injectScore, "");
     addButton(score, "Show Highscores", "Open the game's own leaderboard popup.", showHighscores, "alt");
 
@@ -2560,6 +2574,7 @@
       cur.disabled = game.disabled;
     }
     patchGlobalLog();
+    patchZero(state.game);
     if (state.game.pixi) applyGameSettings(state.game);
     return state.game;
   }
@@ -2600,6 +2615,125 @@
     };
     lg.__antonScorePatched = true;
     dlog("logPatched", true);
+  }
+
+  function patchZero(game) {
+    var lg = window.log;
+    if (lg && typeof lg.findLast === "function" && !lg.__antonZeroFindPatched) {
+      var origFind = lg.findLast;
+      lg.findLast = function (q) {
+        var ev = origFind.apply(this, arguments);
+        if (!state.settings.zeroScores || !ev || typeof ev !== "object" ||
+            !/^finishGame/.test(String(ev.event || ""))) {
+          return ev;
+        }
+        var copy = {};
+        for (var k in ev) {
+          if (Object.prototype.hasOwnProperty.call(ev, k)) copy[k] = ev[k];
+        }
+        copy.score = 0;
+        return copy;
+      };
+      lg.__antonZeroFindPatched = true;
+      dlog("zeroFindPatched", true);
+    }
+    patchZeroXHR();
+    if (!game) return;
+    var bars = [];
+    if (game.pixi && game.pixi.topBar) bars.push(game.pixi.topBar);
+    var page = window.app && window.app.currentPage;
+    if (page && page.topbar) bars.push(page.topbar);
+    if (page && page.topBar) bars.push(page.topBar);
+    for (var i = 0; i < bars.length; i++) patchZeroBar(bars[i]);
+  }
+
+  function patchZeroBar(tb) {
+    if (!tb || typeof tb.setScore !== "function" || tb.__antonZeroPatched) return;
+    var orig = tb.setScore;
+    tb.setScore = function (score) {
+      return orig.call(this, state.settings.zeroScores ? "0" : score);
+    };
+    tb.__antonZeroPatched = true;
+    if (state.settings.zeroScores) {
+      try { orig.call(tb, "0"); } catch (e) {}
+    }
+    dlog("zeroBarPatched", true);
+  }
+
+  function patchZeroXHR() {
+    if (window.__antonZeroXhrPatched) return;
+    var proto = window.XMLHttpRequest && window.XMLHttpRequest.prototype;
+    if (!proto || typeof proto.send !== "function") return;
+    var desc = Object.getOwnPropertyDescriptor(proto, "response");
+    if (!desc || typeof desc.get !== "function") return;
+    var origSend = proto.send;
+    proto.send = function (body) {
+      var xhr = this;
+      var highscoreCall = false;
+      try {
+        highscoreCall = state.settings.zeroScores &&
+          /highscores5\/get/.test(String(typeof body === "string" ? body : ""));
+      } catch (e) {}
+      if (highscoreCall) {
+        var patched = false;
+        Object.defineProperty(xhr, "response", {
+          configurable: true,
+          enumerable: true,
+          get: function () {
+            var raw = desc.get.call(xhr);
+            if (!patched && raw && typeof raw === "object") {
+              patched = true;
+              try { zeroHighscoreResponse(raw); } catch (e) {}
+            }
+            return raw;
+          }
+        });
+      }
+      return origSend.apply(this, arguments);
+    };
+    window.__antonZeroXhrPatched = true;
+    dlog("zeroXhrPatched", true);
+  }
+
+  function zeroHighscoreResponse(res) {
+    var hs = res && res.highscores;
+    if (hs && typeof hs === "object") {
+      var blocks = ["firstBlock", "userBlock", "lastBlock"];
+      for (var b = 0; b < blocks.length; b++) {
+        var list = hs[blocks[b]];
+        if (!Array.isArray(list)) continue;
+        for (var i = 0; i < list.length; i++) {
+          var row = list[i];
+          if (!row || typeof row !== "object") continue;
+          if (blocks[b] === "userBlock" || row.isUserScore) row.score = 0;
+        }
+      }
+    }
+    if (res && res.bestUserScore && typeof res.bestUserScore === "object") {
+      res.bestUserScore.score = 0;
+    }
+  }
+
+  function setZeroScores(on, fromUI) {
+    state.settings.zeroScores = !!on;
+    saveSettings();
+    patchZero(state.game);
+    if (state.settings.zeroScores && state.game) {
+      try { if (state.game.pixi && state.game.pixi.topBar) state.game.pixi.topBar.setScore("0"); } catch (e) {}
+      try {
+        var page = window.app && window.app.currentPage;
+        if (page && page.topbar && page.topbar.setScore) page.topbar.setScore("0");
+      } catch (e) {}
+    }
+    applySettings();
+    syncControls();
+    paintFooter();
+    if (fromUI) toast(state.settings.zeroScores ? "scores show 0" : "scores back to live");
+    dlog("zero", state.settings.zeroScores);
+  }
+
+  function toggleZeroScores() {
+    setZeroScores(!state.settings.zeroScores, true);
   }
 
   function modifyScore(value, game) {
@@ -3205,6 +3339,7 @@
     loadStats();
     loadHistory();
     loadGameLog();
+    patchZero(null);
     buildPanel();
     applySettings();
     renderTab();
