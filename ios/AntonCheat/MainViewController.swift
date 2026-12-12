@@ -11,6 +11,13 @@ final class MainViewController: UIViewController {
     private let forwardButton = UIButton(type: .system)
     private let reloadButton = UIButton(type: .system)
     private let homeButton = UIButton(type: .system)
+    private let titleButton = UIButton(type: .system)
+
+    private var toolbar: UIView!
+    private var toolbarHeight: NSLayoutConstraint!
+    private var streamProof = true
+    private var hideBarRequested = false
+    private var statusBarHidden = false
 
     private static let homeURL = URL(string: "https://anton.app/")!
 
@@ -30,13 +37,22 @@ final class MainViewController: UIViewController {
             configuration.userContentController.addUserScript(script)
         }
 
+        let handler = WeakScriptMessageHandler()
+        configuration.userContentController.add(handler, name: "antonNative")
+        MainViewController.keepHandler = handler
+
         self.webView = WKWebView(frame: .zero, configuration: configuration)
         super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
+        handler.delegate = self
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
+
+    /// The user content controller retains its handler. Keep one weak proxy for
+    /// the whole process so repeated controllers never pile up.
+    private static var keepHandler: WeakScriptMessageHandler?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -50,18 +66,20 @@ final class MainViewController: UIViewController {
         webView.backgroundColor = .systemBackground
 
         let bar = makeToolbar()
+        toolbar = bar
         view.addSubview(bar)
         view.addSubview(webView)
         view.addSubview(progress)
 
         [bar, webView, progress].forEach { $0.translatesAutoresizingMaskIntoConstraints = false }
 
+        toolbarHeight = bar.heightAnchor.constraint(equalToConstant: 44)
         let guide = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             bar.topAnchor.constraint(equalTo: guide.topAnchor),
             bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            bar.heightAnchor.constraint(equalToConstant: 44),
+            toolbarHeight,
 
             webView.topAnchor.constraint(equalTo: bar.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -76,7 +94,8 @@ final class MainViewController: UIViewController {
 
         webView.addObserver(self, forKeyPath: #keyPath(WKWebView.estimatedProgress),
                             options: [.new], context: nil)
-
+        observeSystemEvents()
+        updateBarVisibility(animated: false)
         loadHome()
     }
 
@@ -85,6 +104,17 @@ final class MainViewController: UIViewController {
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "antonNative")
+        NotificationCenter.default.removeObserver(self)
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    override var prefersStatusBarHidden: Bool {
+        statusBarHidden
+    }
+
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation {
+        .fade
     }
 
     // MARK: - UI
@@ -103,21 +133,22 @@ final class MainViewController: UIViewController {
         homeButton.setImage(UIImage(systemName: "house"), for: .normal)
         reloadButton.setImage(UIImage(systemName: "arrow.clockwise"), for: .normal)
         reloadButton.tintColor = .label
+        reloadButton.setPreferredSymbolConfiguration(
+            UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold), forImageIn: .normal)
 
         backButton.addTarget(self, action: #selector(goBack), for: .touchUpInside)
         forwardButton.addTarget(self, action: #selector(goForward), for: .touchUpInside)
         homeButton.addTarget(self, action: #selector(goHome), for: .touchUpInside)
         reloadButton.addTarget(self, action: #selector(reload), for: .touchUpInside)
 
-        let title = UILabel()
-        title.text = "ANTON CHEAT"
-        title.font = .systemFont(ofSize: 12, weight: .bold)
-        title.textColor = .secondaryLabel
-        title.textAlignment = .center
-        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        titleButton.setTitle("anton", for: .normal)
+        titleButton.setTitleColor(.label, for: .normal)
+        titleButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .black)
+        titleButton.addTarget(self, action: #selector(showMenu), for: .touchUpInside)
+        titleButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let stack = UIStackView(arrangedSubviews: [
-            backButton, forwardButton, title, homeButton, reloadButton
+            backButton, forwardButton, titleButton, homeButton, reloadButton
         ])
         stack.axis = .horizontal
         stack.alignment = .center
@@ -138,6 +169,104 @@ final class MainViewController: UIViewController {
             return source
         }
         return nil
+    }
+
+    // MARK: - System events
+
+    private func observeSystemEvents() {
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(captureChanged),
+                           name: UIScreen.capturedDidChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(screenshotTaken),
+                           name: UIApplication.userDidTakeScreenshotNotification, object: nil)
+        center.addObserver(self, selector: #selector(appBackgrounded),
+                           name: UIApplication.willResignActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(appForegrounded),
+                           name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    @objc private func captureChanged() {
+        pushCaptureState()
+        updateBarVisibility(animated: true)
+    }
+
+    @objc private func screenshotTaken() {
+        sendToJS("window.__antonNative && window.__antonNative({type:'screenshot'})")
+    }
+
+    @objc private func appBackgrounded() {
+        sendToJS("window.__antonNative && window.__antonNative({type:'background',hidden:true})")
+    }
+
+    @objc private func appForegrounded() {
+        sendToJS("window.__antonNative && window.__antonNative({type:'background',hidden:false})")
+        pushCaptureState()
+    }
+
+    private func pushCaptureState() {
+        let captured = UIScreen.main.isCaptured
+        sendToJS("window.__antonNative && window.__antonNative({type:'capture',captured:\(captured)})")
+    }
+
+    private func updateBarVisibility(animated: Bool) {
+        let hidden = hideBarRequested || (streamProof && UIScreen.main.isCaptured)
+        let apply = {
+            self.toolbar.isHidden = hidden
+            self.progress.isHidden = hidden || self.webView.estimatedProgress >= 1
+            self.toolbarHeight.constant = hidden ? 0 : 44
+            self.statusBarHidden = hidden
+            self.view.layoutIfNeeded()
+            self.setNeedsStatusBarAppearanceUpdate()
+        }
+        if animated {
+            UIView.animate(withDuration: 0.2, animations: apply)
+        } else {
+            apply()
+        }
+    }
+
+    // MARK: - Native messages
+
+    func handle(message: [String: Any]) {
+        guard let type = message["type"] as? String else { return }
+        switch type {
+        case "haptic":
+            haptic(style: message["style"] as? String ?? "light")
+        case "chrome":
+            if let proof = message["streamProof"] as? Bool { streamProof = proof }
+            if let hide = message["hideBar"] as? Bool { hideBarRequested = hide }
+            updateBarVisibility(animated: true)
+        case "wake":
+            UIApplication.shared.isIdleTimerDisabled = message["on"] as? Bool ?? false
+        default:
+            break
+        }
+    }
+
+    private func haptic(style: String) {
+        let generator: UIImpactFeedbackGenerator
+        switch style {
+        case "success":
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            return
+        case "warning":
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            return
+        case "heavy":
+            generator = UIImpactFeedbackGenerator(style: .heavy)
+        case "medium":
+            generator = UIImpactFeedbackGenerator(style: .medium)
+        default:
+            generator = UIImpactFeedbackGenerator(style: .light)
+        }
+        generator.prepare()
+        generator.impactOccurred()
+    }
+
+    private func sendToJS(_ script: String) {
+        DispatchQueue.main.async { [weak self] in
+            self?.webView.evaluateJavaScript(script, completionHandler: nil)
+        }
     }
 
     // MARK: - Navigation
@@ -162,6 +291,18 @@ final class MainViewController: UIViewController {
         if webView.url == nil { loadHome() } else { webView.reload() }
     }
 
+    @objc private func showMenu() {
+        let sheet = UIAlertController(title: "anton", message: nil, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: "Reload", style: .default) { [weak self] _ in self?.reload() })
+        sheet.addAction(UIAlertAction(title: "Home", style: .default) { [weak self] _ in self?.loadHome() })
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        if let pop = sheet.popoverPresentationController {
+            pop.sourceView = titleButton
+            pop.sourceRect = titleButton.bounds
+        }
+        present(sheet, animated: true)
+    }
+
     private func updateButtons() {
         backButton.isEnabled = webView.canGoBack
         forwardButton.isEnabled = webView.canGoForward
@@ -178,7 +319,7 @@ final class MainViewController: UIViewController {
         if keyPath == #keyPath(WKWebView.estimatedProgress) {
             let value = Float(webView.estimatedProgress)
             progress.setProgress(value, animated: value < 1)
-            progress.isHidden = value >= 1
+            progress.isHidden = toolbar.isHidden || value >= 1
         } else {
             super.observeValue(forKeyPath: keyPath, of: object, change: change, context: context)
         }
@@ -191,7 +332,7 @@ extension MainViewController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         updateButtons()
-        progress.isHidden = false
+        progress.isHidden = toolbar.isHidden
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -199,6 +340,7 @@ extension MainViewController: WKNavigationDelegate {
         progress.setProgress(1, animated: false)
         progress.isHidden = true
         injectIfNeeded()
+        pushCaptureState()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -320,3 +462,18 @@ extension MainViewController: WKUIDelegate {
         present(alert, animated: true)
     }
 }
+
+// MARK: - Message proxy
+
+private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var delegate: MainViewController?
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage
+    ) {
+        guard let body = message.body as? [String: Any] else { return }
+        delegate?.handle(message: body)
+    }
+}
+
