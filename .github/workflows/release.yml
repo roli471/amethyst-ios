@@ -75,7 +75,7 @@ jobs:
             dist/AntonCheat-ios.ipa \
             --repo "${{ github.repository }}" \
             --title "Anton Cheat $TAG" \
-            --notes "Unsigned iOS IPA. Sideload with AltStore / Sideloadly / TrollStore. On-device answer panel, auto tap, win level." \
+            --notes "Unsigned iOS IPA for ANTON. v2 adds stream proof, the native anton bar, a redesigned panel with 100+ controls, configurable Slow Complete, and shared score hooks for all 32 game pages. Sideload with AltStore / Sideloadly / TrollStore." \
             --latest \
             || gh release upload "$TAG" dist/AntonCheat-ios.ipa \
                  --repo "${{ github.repository }}" --clobber

@@ -3,8 +3,8 @@
  *
  * Correct tokens carry a ++ prefix, gaps carry <gap> or ((...)), and the live
  * player keeps the current slide on window.app.currentPage.levelPlayer. Games
- * expose their pixiApp on the same page object and submit scores through
- * pixiApp.highscore.score().
+ * submit scores through pixiApp.highscore.score() and the shared
+ * window.log.log() finishGame event, which are both hooked.
  *
  * Everything here is local to the page. No proxy, no certificate, no server.
  */
@@ -613,7 +613,7 @@
         var seq = Array.isArray(collection) ? collection : [];
         var labels = [];
         for (var si = 0; si < seq.length; si++) {
-          var label = plain(seq[si] && (seq[si].sound || seq[si].a || seq[si].text));
+          var label = labelOf(seq[si] && (seq[si].sound || seq[si].a || seq[si].text || seq[si]));
           labels.push(label || ("step " + (si + 1)));
         }
         answer = "Order: " + labels.join(" -> ");
@@ -674,9 +674,9 @@
         var pairs = Array.isArray(collection) ? collection : [];
         var lines = [];
         for (var pi = 0; pi < pairs.length; pi++) {
-          var left = plain(pairs[pi] && (pairs[pi].a || pairs[pi].textA));
+          var left = labelOf(pairs[pi] && (pairs[pi].a || pairs[pi].textA || pairs[pi]));
           var rightSrc = pairs[pi] && (pairs[pi].b || pairs[pi].textB);
-          var right = typeof rightSrc === "string" ? plain(rightSrc) : (rightSrc && rightSrc.lsg ? "picture" : plain(rightSrc));
+          var right = rightSrc && rightSrc.lsg ? "picture" : labelOf(rightSrc);
           if (left || right) lines.push((left || "?") + " <-> " + (right || "?"));
         }
         answer = lines.join("\n");
@@ -685,7 +685,7 @@
       }
       case "dragSort": {
         var order = Array.isArray(collection) ? collection : [];
-        answer = joinNumbered(order.map(function (a) { return plain(a && (a.text || a.a || a.b)); }));
+        answer = joinNumbered(order.map(function (a) { return labelOf(a); }));
         note = "drag into this order";
         break;
       }
@@ -710,9 +710,9 @@
         var groups = {};
         for (var dg = 0; dg < dgAtoms.length; dg++) {
           var ci = dgAtoms[dg] && dgAtoms[dg].cat;
-          var catName = plain(cats[ci] != null ? cats[ci] : ("group " + (ci + 1)));
+          var catName = labelOf(cats[ci] != null ? cats[ci] : ("group " + (ci + 1)));
           if (!groups[catName]) groups[catName] = [];
-          groups[catName].push(plain(dgAtoms[dg].b));
+          groups[catName].push(labelOf(dgAtoms[dg].b));
         }
         answer = Object.keys(groups).map(function (k) { return k + ": " + groups[k].join(", "); }).join("\n");
         note = "drag each item into its group";
@@ -1346,8 +1346,34 @@
       e.preventDefault();
       setCollapsed(true);
     });
+    var bubbleHold = null;
+    var bubbleHeld = false;
+    on(bubble, "pointerdown", function (e) {
+      bubbleHeld = false;
+      if (!state.settings.panicGesture) return;
+      bubbleHold = setTimeout(function () {
+        bubbleHold = null;
+        bubbleHeld = true;
+        state.settings.ghost = true;
+        applyVisibility();
+        toast("hidden - triple-tap to restore");
+        nativeHaptic("warning");
+      }, 800);
+    });
+    on(bubble, "pointerup", function () {
+      if (bubbleHold) clearTimeout(bubbleHold);
+      bubbleHold = null;
+    });
+    on(bubble, "pointercancel", function () {
+      if (bubbleHold) clearTimeout(bubbleHold);
+      bubbleHold = null;
+    });
     on(bubble, "click", function (e) {
       e.preventDefault();
+      if (bubbleHeld) {
+        bubbleHeld = false;
+        return;
+      }
       setCollapsed(false);
     });
     on(byRole("sheetClose"), "click", function (e) {
@@ -1628,6 +1654,13 @@
       state.settings[key] = input.checked;
       saveSettings();
       applySettings();
+      if (key === "autoTap" || key === "autoAdvance" || key === "autoSolve") {
+        clearAutoTimers();
+        var armed = state.settings.autoTap || state.settings.autoAdvance || state.settings.autoSolve;
+        if (armed && state.lp && state.slide && state.info) {
+          scheduleAuto(state.lp, state.slide, state.info);
+        }
+      }
       if (onChange) onChange(input.checked);
       dlog("toggle", key + "=" + input.checked);
     });
@@ -1976,7 +2009,7 @@
     var stream = addGroup(els.body, "Stream Proof");
     addToggle(stream, "streamProof", "Stream Proof", "Hide panel and native bar while the screen is captured.");
     addToggle(stream, "hideOnBackground", "Hide In Background", "Hide when the app leaves the foreground.");
-    addToggle(stream, "panicGesture", "Panic Gesture", "Double-tap the orb to vanish; triple-tap to restore.");
+    addToggle(stream, "panicGesture", "Panic Gesture", "Long-press the bubble to vanish; triple-tap anywhere to restore.");
     addToggle(stream, "hideNativeBar", "Hide Native Bar", "Collapse the small bottom browser bar.");
     addToggle(stream, "wakeLock", "Keep Screen Awake", "Ask iOS to keep the display on.");
     addToggle(stream, "screenshotAlert", "Screenshot Alert", "Toast when iOS takes a screenshot.");
@@ -2012,6 +2045,7 @@
     addInfo(about, "Version", VERSION);
     addInfo(about, "Build", "2.0.0");
     addInfo(about, "Repo", "Ropro15/anton-cheat");
+    addStatic(about, "Gestures", "Drag header to move. Collapse with -. Long-press the bubble to vanish. Triple-tap anywhere to restore.");
     addButton(about, "Update", "Open the latest release page.", function () {
       openExternal("https://github.com/Ropro15/anton-cheat/releases/latest");
     }, "alt");
@@ -2075,8 +2109,8 @@
     var info = addGroup(els.body, "Current Game");
     refs.detected = addInfo(info, "Detected", state.game ? state.game.title : "none");
     refs.type = addInfo(info, "Score Type", state.game ? state.game.type : "-");
-    refs.tries = addInfo(info, "Tries", state.game && state.game.pixi ? String(state.game.pixi.numberOfTries) : "-");
-    refs.speed = addInfo(info, "Speed", state.game ? "x" + (state.game.pixi && state.game.pixi.gameTimeScale ? state.game.pixi.gameTimeScale : state.settings.gameSpeed) : "-");
+    refs.tries = addInfo(info, "Tries", state.game ? String(state.game.tries) : "-");
+    refs.speed = addInfo(info, "Speed", state.game && state.game.pixi ? "x" + state.settings.gameSpeed : (state.game ? "DOM" : "-"));
     refs.best = addInfo(info, "Last Inject", "-");
 
     var score = addGroup(els.body, "Score");
@@ -2105,9 +2139,9 @@
     addButton(play, "Retry Scene", "Call the game's own retry hook.", retryGame, "alt");
 
     var list = addGroup(els.body, "Catalogue");
-    addStatic(list, "31 games", "Arcade, puzzle, hidden object, racer, snake, shooter and more.");
+    addStatic(list, "32 games", "Arcade, puzzle, hidden object, racer, snake, shooter and more.");
     addStatic(list, "Score types", "points, percentage, float and time (ascending = lower is better).");
-    addStatic(list, "Coverage", "Generic hooks cover every pixi game; timing and score are the shared surface.");
+    addStatic(list, "Coverage", "The global finishGame log covers pixi and DOM games; score and attempts share the same path.");
 
     var log = addGroup(els.body, "Log");
     if (!state.gameLog.length) {
@@ -2128,10 +2162,14 @@
     var g = state.game;
     if (r.detected) r.detected.textContent = g ? g.title : "none";
     if (r.type) r.type.textContent = g ? g.type + (g.ascending ? " (lower is better)" : "") : "-";
-    if (r.tries) r.tries.textContent = g && g.pixi ? String(g.pixi.numberOfTries) : "-";
+    if (r.tries) r.tries.textContent = g ? String(g.pixi ? g.pixi.numberOfTries : g.tries) : "-";
     if (r.speed) {
-      var scale = g && g.pixi ? (g.pixi.gameTimeScale || (g.pixi.ticker && g.pixi.ticker.speed) || 1) : state.settings.gameSpeed;
-      r.speed.textContent = "x" + Number(scale).toFixed(2);
+      if (!g || !g.pixi) {
+        r.speed.textContent = g ? "DOM" : "-";
+      } else {
+        var scale = g.pixi.gameTimeScale || (g.pixi.ticker && g.pixi.ticker.speed) || 1;
+        r.speed.textContent = "x" + Number(scale).toFixed(2);
+      }
     }
   }
 
@@ -2356,15 +2394,13 @@
     if (state.slow.running) stopSlow(true);
     var bar = lp.progressBar;
     var total = 0;
-    var green = 0;
     try {
       var stats = bar && bar.getStats ? bar.getStats() : null;
       total = stats ? stats.totalProgressElements : 0;
-      green = stats ? stats.totalGreen : 0;
     } catch (e) {}
     try { if (bar && bar.disableSounds) bar.disableSounds(); } catch (e) {}
-    var need = Math.max(0, total - green);
-    for (var i = 0; i < need; i++) {
+    try { if (bar && bar.init && total > 0) bar.init(total); } catch (e) {}
+    for (var i = 0; i < total; i++) {
       try { bar.showGreen(); } catch (e) { break; }
     }
     try {
@@ -2477,58 +2513,93 @@
   function detectGame() {
     var app = window.app;
     var page = app && app.currentPage;
-    if (!page) return null;
-    var px = scriptValue(page, "pixiApp");
-    if (!px || !px.sceneManager) {
+    if (!page) {
       if (state.game) state.game = null;
       return null;
     }
-    var gd = scriptValue(page, "gameDescription") || scriptValue(px, "gameDescription") || {};
-    if ((!gd || !gd.id) && page.params && page.params.gameDescription) gd = page.params.gameDescription;
+    var px = scriptValue(page, "pixiApp");
+    var gd = scriptValue(page, "gameDescription") ||
+      (page.params && page.params.gameDescription) ||
+      scriptValue(px, "gameDescription") || null;
+    if (!px && !gd) {
+      if (state.game) state.game = null;
+      return null;
+    }
+    gd = gd || {};
+    var pixi = px && px.sceneManager ? px : null;
+    var id = gd.id || "";
     var game = {
-      pixi: px,
-      title: gd.title || gd.id || "game",
-      id: gd.id || "",
+      pixi: pixi,
+      title: gd.title || id || "game",
+      id: id,
       type: gd.highscoreType || "points",
       ascending: !!gd.highscoreAscending,
-      tries: gd.numberOfTries || px.numberOfTries || 3,
+      tries: gd.numberOfTries || (pixi && pixi.numberOfTries) || 3,
+      difficulty: (gd.difficulty && gd.difficulty.value) || (pixi && pixi.difficulty) || null,
+      disabled: !!gd.highscoreDisabled,
       lastValue: null,
       lastAdditional: null,
       scene: null
     };
-    if (!state.game || state.game.pixi !== px) {
+    var first = !state.game || state.game.id !== game.id || state.game.pixi !== game.pixi;
+    if (first) {
+      if (state.game) {
+        game.lastValue = state.game.lastValue;
+        game.lastAdditional = state.game.lastAdditional;
+      }
       state.game = game;
-      patchGame(px, game);
-      applyGameSettings(game);
       dlog("game", game.title);
     } else {
-      state.game.tries = game.tries;
-      state.game.type = game.type;
-      state.game.ascending = game.ascending;
+      var cur = state.game;
+      cur.pixi = game.pixi;
+      cur.title = game.title;
+      cur.type = game.type;
+      cur.ascending = game.ascending;
+      cur.tries = game.tries;
+      cur.difficulty = game.difficulty;
+      cur.disabled = game.disabled;
     }
+    patchGlobalLog();
+    if (state.game.pixi) applyGameSettings(state.game);
     return state.game;
   }
 
-  function patchGame(px, game) {
-    if (!px || !px.highscore || px.__antonScorePatched) return;
-    var original = px.highscore.score;
-    if (typeof original !== "function") return;
-    px.highscore.score = function (score, additional) {
+  function patchGlobalLog() {
+    var lg = window.log;
+    if (!lg || typeof lg.log !== "function" || lg.__antonScorePatched) return;
+    var original = lg.log;
+    lg.log = function (event) {
       try {
-        game.lastValue = score;
-        game.lastAdditional = additional || {};
-        if (state.bypassScore) return original.call(px.highscore, score, additional);
-        var modified = modifyScore(score, game);
-        dlog("score", score + " -> " + modified);
-        state.stats.gameScores++;
-        saveStats();
-        return original.call(px.highscore, modified, additional);
+        if (event && typeof event === "object" && !state.bypassScore &&
+            typeof event.score === "number" &&
+            /^finishGame/.test(String(event.event || ""))) {
+          var game = state.game || {};
+          var before = event.score;
+          var after = modifyScore(event.score, {
+            type: game.type || "points",
+            ascending: !!game.ascending
+          });
+          event.score = after;
+          if (game) game.lastValue = after;
+          if (state.stats) {
+            state.stats.gameScores++;
+            saveStats();
+          }
+          pushGameLog({
+            t: Date.now(),
+            game: game.title || "game",
+            value: after,
+            source: before === after ? "submit" : "submit x"
+          });
+          dlog("score", before + " -> " + after);
+        }
       } catch (e) {
         dlog("error", "score " + e.message);
-        return original.call(px.highscore, score, additional);
       }
+      return original.call(lg, event);
     };
-    px.__antonScorePatched = true;
+    lg.__antonScorePatched = true;
+    dlog("logPatched", true);
   }
 
   function modifyScore(value, game) {
@@ -2599,7 +2670,18 @@
     if (!isFinite(value)) { toast("bad score value"); return; }
     try {
       state.bypassScore = true;
-      game.pixi.highscore.score(value, game.lastAdditional || {});
+      if (game.pixi) {
+        game.pixi.highscore.score(value, game.lastAdditional || {});
+      } else if (game.id && window.log && typeof window.log.log === "function") {
+        window.log.log({
+          event: "finishGame" + game.id.charAt(0).toUpperCase() + game.id.slice(1),
+          score: value,
+          isDebug: false,
+          difficulty: game.difficulty
+        });
+      } else {
+        throw new Error("no score path");
+      }
       state.bypassScore = false;
       game.lastValue = value;
       pushGameLog({ t: Date.now(), game: game.title, value: value, source: "inject" });
@@ -2617,24 +2699,31 @@
   function showHighscores() {
     var game = detectGame();
     if (!game) { toast("open a game first"); return; }
+    if (!game.pixi) {
+      toast("score is injected - open the game result");
+      return;
+    }
     try { game.pixi.highscore.show(true); } catch (e) { toast("leaderboard unavailable"); }
   }
 
   function pauseGame() {
     var game = detectGame();
     if (!game) { toast("open a game first"); return; }
+    if (!game.pixi) { toast("pause is pixi-only"); return; }
     try { game.pixi.sceneManager.pause(); toast("paused"); } catch (e) { toast("pause failed"); }
   }
 
   function resumeGame() {
     var game = detectGame();
     if (!game) { toast("open a game first"); return; }
+    if (!game.pixi) { toast("resume is pixi-only"); return; }
     try { game.pixi.sceneManager.resume(); toast("resumed"); } catch (e) { toast("resume failed"); }
   }
 
   function retryGame() {
     var game = detectGame();
     if (!game) { toast("open a game first"); return; }
+    if (!game.pixi) { toast("retry is pixi-only"); return; }
     var scene = game.pixi.sceneManager.currentScene;
     if (scene && typeof scene.onRetrySelected === "function") {
       try { scene.onRetrySelected(); toast("retry"); } catch (e) { toast("retry failed"); }
@@ -2850,7 +2939,7 @@
   function clickContinue(slide) {
     if (clickHandle(scriptValue(slide, "continueButton"))) return true;
     var scope = slide && slide.div && slide.div.nodeType ? slide.div : document;
-    var selectors = [".choicesContinueButton", ".continueButton", '[class*="ContinueButton"]'];
+    var selectors = [".choicesContinueButton", ".continueButton", ".continue", '[class*="ContinueButton"]'];
     for (var i = 0; i < selectors.length; i++) {
       var el = scope.querySelector(selectors[i]);
       if (isVisible(el)) {
@@ -2863,23 +2952,23 @@
 
   function autoAdvance(slide, info) {
     if (!slide) return false;
-    var solved = false;
+    var acted = false;
     if (info && info.tapLabels && info.tapLabels.length) {
-      solved = clickCheck(slide);
+      acted = clickCheck(slide);
     } else if (state.settings.solutionButton) {
       var mark = state.key + "|solvebtn";
       if (!state.tapDone[mark]) {
         state.tapDone[mark] = Date.now();
-        solved = solveButton(slide);
-        dlog("solveButton", solved);
+        acted = solveButton(slide);
+        dlog("solveButton", acted);
       }
     }
-    var delay = solved ? 700 : 0;
-    if (delay && state.key) {
-      var key = state.key;
+    var key = state.key;
+    var delay = acted ? 650 : 0;
+    if (delay) {
       state.tapTimers.push(setTimeout(function () {
         if (state.key !== key) return;
-        if (clickContinue(slide)) dlog("continue", "after solve");
+        if (clickContinue(slide)) dlog("continue", "after action");
       }, delay));
     } else {
       clickContinue(slide);
@@ -3074,13 +3163,13 @@
       }
     } catch (e) {}
     refreshClock();
-    if (state.game && state.settings.infiniteTries) {
+    if (state.game && state.game.pixi && state.settings.infiniteTries) {
       try {
         state.game.pixi.numberOfTries = 99;
         if (state.game.pixi.topBar && state.game.pixi.topBar.setTries) state.game.pixi.topBar.setTries(99);
       } catch (e) {}
     }
-    if (state.game && state.settings.autoRetry) {
+    if (state.game && state.game.pixi && state.settings.autoRetry) {
       try { state.game.pixi.gameTimeScale = Number(state.settings.gameSpeed) || 1; } catch (e) {}
     }
   }
@@ -3119,7 +3208,6 @@
     applySettings();
     renderTab();
     on(document, "visibilitychange", onVisibility);
-    on(window, "touchstart", panicTap, true);
     on(window, "pointerdown", panicTap, true);
     on(window, "resize", clampPanel);
     setInterval(tick, 450);
