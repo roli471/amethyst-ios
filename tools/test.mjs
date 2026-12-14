@@ -381,6 +381,34 @@ console.log("amethyst harness");
   window.close();
 }
 
+/* 10. Safari boot: inline injection at document_start gives page-world API */
+{
+  const { execFileSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  execFileSync(process.execPath, ["tools/build-safari.mjs"], {
+    cwd: fileURLToPath(new URL("..", import.meta.url)),
+    stdio: "ignore"
+  });
+  const bootJs = readFileSync(new URL("../dist/amethyst-safari/boot.js", import.meta.url), "utf8");
+  const vc = new VirtualConsole();
+  vc.on("jsdomError", () => {});
+  const sdom = new JSDOM(
+    `<!DOCTYPE html><html lang="en"><head><title>anton</title></head><body><main id="app"><div id="slide"></div></main></body></html>`,
+    { url: "https://anton.app/", pretendToBeVisual: true, runScripts: "dangerously", virtualConsole: vc }
+  );
+  const sw = sdom.window;
+  sw.eval(bootJs);
+  await new Promise((r) => setTimeout(r, 120));
+  const apiRef = sw.__amethyst;
+  check("safari boot injects into page world", !!apiRef);
+  check("safari boot exposes the win API", !!apiRef && typeof apiRef.win === "function");
+  check("safari boot exposes coin API", !!apiRef && typeof apiRef.lootSet === "function");
+  sw.eval(bootJs);
+  await new Promise((r) => setTimeout(r, 40));
+  check("safari boot is idempotent", sw.__amethyst === apiRef);
+  sw.close();
+}
+
 console.log(failures ? `\n${failures} failure(s)` : "\nall checks passed");
 process.exit(failures ? 1 : 0);
 

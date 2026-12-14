@@ -1,0 +1,35 @@
+AMETHYST for Safari — install
+
+The extension is the same injector as the iOS wrapper, loaded by Safari.
+
+macOS
+1. Download AmethystSafari-mac.app.zip from the latest release and unzip it.
+2. Move AmethystSafari.app to Applications and open it once.
+3. If macOS blocks it: right-click the app > Open, or run
+   xattr -dr com.apple.quarantine /Applications/AmethystSafari.app
+4. Safari > Settings > Advanced > enable "Show features for web developers"
+   (older Safari: Develop menu).
+5. Safari > Settings > Developer > check "Allow unsigned extensions".
+6. Safari > Settings > Extensions > Amethyst > enable it.
+7. Open https://anton.app/ — the gem bubble boots with the page.
+
+iOS / iPadOS
+1. Sideload AmethystSafari-ios.ipa with AltStore, Sideloadly or TrollStore.
+2. Open the AmethystSafari app once (it just shows a page).
+3. Settings > Safari > Extensions > Amethyst > enable, allow on anton.app.
+4. Open https://anton.app/ in Safari.
+
+Source build (macOS, Xcode command line tools)
+  xcrun safari-web-extension-converter amethyst-safari \
+    --project-location build --app-name AmethystSafari \
+    --bundle-identifier llc.olltaterfx.amethyst.safari \
+    --macos-only --no-open --no-prompt
+  open build/AmethystSafari/AmethystSafari.xcodeproj
+
+Notes
+- The content script runs in Safari's isolated world, so boot.js injects the
+  injector into the page world at document start. That is what gives the panel
+  window.app, window.log and the level player, exactly like the iOS wrapper.
+- The toolbar button opens a small panel with Panel / Win / Coins / Solve /
+  Reload app shortcuts.
+- Everything stays on device. No proxy, no certificate, no server.

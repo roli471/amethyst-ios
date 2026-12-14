@@ -1,10 +1,22 @@
-**Amethyst v3.2.3** — instant 3 stars + crown on any screen, plus the 3.2.1 loot and lesson fixes.
+**Amethyst v3.2.4** — Safari extension with page-world API access, plus the 3.2.3 win repair and 3.2.1 loot fixes.
+
+### New in 3.2.4
+- Safari extension: `amethyst-safari.zip` is the raw extension,
+  `AmethystSafari-mac.app.zip` is an unsigned macOS app and
+  `AmethystSafari-ios.ipa` is an unsigned iOS/iPadOS app. Enable it in
+  Safari > Settings > Extensions, allow it on anton.app.
+- Page-world injection: Safari content scripts are isolated, so boot.js
+  appends the injector as an inline script at document start. The panel gets
+  `window.app`, `window.log` and the level player exactly like the iOS
+  wrapper. CSP on anton.app allows inline scripts.
+- Toolbar popup: Panel, Win 3★, Coins, Solve, Reload app — relayed into the
+  page through a small bridge.
 
 ### Fixes in 3.2.3
 - Win 3★ works from the finish page too: when no level player is active but a
-  finishLevel event is on screen, Win rewrites it to score 3, clears isSkipped
-  and mistakes, logs it and reloads. The star/crown counters read the last
-  event per puid, so the fail turns into a 3-star crown.
+  `finishLevel` event is on screen, Win rewrites it to score 3, clears
+  `isSkipped` and mistakes, logs it and reloads. The star/crown counters read
+  the last event per puid, so the fail turns into a 3-star crown.
 
 ### Fixes in 3.2.2
 - Win 3★ is instant: fills the progress bar green in place and calls the
@@ -12,9 +24,6 @@
   bar, so the logged `finishLevel` event carries `score: 3`: 3 stars animate,
   the crown is awarded, and `totalStars` / `totalCrowns` both count it. No slide
   loop, no skipping, no answers tapped.
-- Sitting on an already-failed finish page: Win rewrites that level's last
-  `finishLevel` event to score 3 (keeping level path, block and duration) and
-  reloads, replacing the fail with the crown.
 - A leftover `skipFakeResult` from the skip popup is cleared first so it can
   never pin the score below 3.
 
@@ -53,6 +62,7 @@
 ### Web
 - Browser site: https://ropro15.github.io/anton-cheat/
 - Chrome / Edge extension: download `amethyst-extension.zip`, unzip, load the folder unpacked.
+- Safari: `AmethystSafari-mac.app.zip` (unsigned app) or `AmethystSafari-ios.ipa`; enable in Safari > Settings > Extensions. Raw bundle: `amethyst-safari.zip`.
 - Userscript: `amethyst.user.js` (Userscripts, Stay, Tampermonkey, Violentmonkey).
 - Bookmarklet: `bookmarklet.txt` (desktop only).
 - Remote: https://ropro15.github.io/anton-cheat/remote.html
@@ -61,3 +71,13 @@
 - `AntonCheat-ios.ipa` is unsigned. Sideload with AltStore, Sideloadly or TrollStore.
 - Five quick taps on the title bar toggles the AMETHYST panel; a single tap opens navigation.
 - Stream proof hides the panel and native chrome on UIKit capture (Classroom, QuickTime, AirPlay, ReplayKit) and covers the app-switcher snapshot.
+
+### Safari
+- macOS: unzip `AmethystSafari-mac.app.zip`, move the app to Applications, open once.
+  Safari > Settings > Advanced > "Show features for web developers",
+  then Settings > Developer > "Allow unsigned extensions",
+  then Settings > Extensions > Amethyst.
+- iOS/iPadOS: sideload `AmethystSafari-ios.ipa`, open once,
+  Settings > Safari > Extensions > Amethyst, allow on anton.app.
+- If macOS quarantines the app:
+  `xattr -dr com.apple.quarantine /Applications/AmethystSafari.app`.

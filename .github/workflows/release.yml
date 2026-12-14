@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "release tag, e.g. v3.2.3"
+        description: "release tag, e.g. v3.2.4"
         required: true
-        default: "v3.2.3"
+        default: "v3.2.4"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -78,12 +78,82 @@ jobs:
       - name: package web assets
         run: |
           zip -qry dist/amethyst-extension.zip extension
+          node tools/build-safari.mjs
           ls -lh dist
+
+      - name: convert safari for macOS
+        run: |
+          mkdir -p build/mac
+          xcrun safari-web-extension-converter dist/amethyst-safari \
+            --project-location build/mac \
+            --app-name AmethystSafari \
+            --bundle-identifier llc.olltaterfx.amethyst.safari \
+            --macos-only --no-open --no-prompt --force
+
+      - name: build safari macOS app
+        run: |
+          xcodebuild \
+            -project build/mac/AmethystSafari/AmethystSafari.xcodeproj \
+            -scheme "AmethystSafari (macOS)" \
+            -configuration Release \
+            -destination 'platform=macOS' \
+            -derivedDataPath build/dd-mac \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          APP=$(find build/dd-mac/Build/Products/Release -maxdepth 1 -name "*.app" | head -1)
+          ditto -c -k --keepParent "$APP" dist/AmethystSafari-mac.app.zip
+          ls -lh dist/AmethystSafari-mac.app.zip
+
+      - name: convert safari for iOS
+        run: |
+          mkdir -p build/ios
+          xcrun safari-web-extension-converter dist/amethyst-safari \
+            --project-location build/ios \
+            --app-name AmethystSafari \
+            --bundle-identifier llc.olltaterfx.amethyst.safari \
+            --ios-only --no-open --no-prompt --force
+
+      - name: package safari iOS ipa
+        run: |
+          xcodebuild \
+            -project build/ios/AmethystSafari/AmethystSafari.xcodeproj \
+            -scheme "AmethystSafari (iOS)" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/safari-ios.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ENABLE_BITCODE=NO \
+            archive
+          rm -rf Payload AmethystSafari-ios.ipa
+          mkdir -p Payload
+          cp -R build/safari-ios.xcarchive/Products/Applications/AmethystSafari.app Payload/
+          rm -rf Payload/AmethystSafari.app/_CodeSignature
+          find Payload/AmethystSafari.app -name "*.mobileprovision" -delete
+          zip -qry AmethystSafari-ios.ipa Payload
+          mv AmethystSafari-ios.ipa dist/
+          ls -lh dist/AmethystSafari-ios.ipa
 
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
-          **Amethyst v3.2.3** — instant 3 stars + crown on any screen, plus the 3.2.1 loot and lesson fixes.
+          **Amethyst v3.2.4** — Safari extension with page-world API access, plus the 3.2.3 win repair and 3.2.1 loot fixes.
+
+          ### New in 3.2.4
+          - Safari extension: `amethyst-safari.zip` is the raw extension,
+            `AmethystSafari-mac.app.zip` is an unsigned macOS app and
+            `AmethystSafari-ios.ipa` is an unsigned iOS/iPadOS app. Enable it in
+            Safari > Settings > Extensions, allow it on anton.app.
+          - Page-world injection: Safari content scripts are isolated, so
+            boot.js appends the injector as an inline script at document start.
+            The panel gets window.app, window.log and the level player exactly
+            like the iOS wrapper. CSP on anton.app allows inline scripts.
+          - Toolbar popup: Panel, Win 3★, Coins, Solve, Reload app — relayed
+            into the page through a small bridge.
 
           ### Fixes in 3.2.3
           - Win 3★ works from the finish page too: when no level player is
@@ -149,6 +219,7 @@ jobs:
           ### Web
           - Browser site: https://ropro15.github.io/anton-cheat/
           - Chrome / Edge extension: download `amethyst-extension.zip`, unzip, load the folder unpacked.
+          - Safari: `AmethystSafari-mac.app.zip` (unsigned app) or `AmethystSafari-ios.ipa`; enable in Safari > Settings > Extensions. Raw bundle: `amethyst-safari.zip`.
           - Userscript: `amethyst.user.js` (Userscripts, Stay, Tampermonkey, Violentmonkey).
           - Bookmarklet: `bookmarklet.txt` (desktop only).
           - Remote: https://ropro15.github.io/anton-cheat/remote.html
@@ -172,6 +243,9 @@ jobs:
             dist/amethyst.user.js \
             dist/bookmarklet.txt \
             dist/amethyst-extension.zip \
+            dist/amethyst-safari.zip \
+            dist/AmethystSafari-mac.app.zip \
+            dist/AmethystSafari-ios.ipa \
             --repo "${{ github.repository }}" \
             --title "Amethyst $TAG for ANTON" \
             --notes-file RELEASE_NOTES.md \
@@ -181,5 +255,8 @@ jobs:
                  dist/amethyst.user.js \
                  dist/bookmarklet.txt \
                  dist/amethyst-extension.zip \
+                 dist/amethyst-safari.zip \
+                 dist/AmethystSafari-mac.app.zip \
+                 dist/AmethystSafari-ios.ipa \
                  --repo "${{ github.repository }}" --clobber
 

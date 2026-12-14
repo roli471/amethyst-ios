@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",
+    "build:safari": "node tools/build-safari.mjs",
+    "check:safari": "node tools/build-safari.mjs --check",
     "test": "node tools/test.mjs",
     "check:web": "node tools/check-web.mjs",
     "icons": "node tools/make-icons.mjs",

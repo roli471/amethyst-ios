@@ -34,7 +34,7 @@
 
 <main>
   <section class="hero wrap">
-    <span class="eyebrow"><i></i> v3.2.3 · answer key, autopilot, score lab</span>
+    <span class="eyebrow"><i></i> v3.2.4 · answer key, autopilot, score lab</span>
     <h1>ANTON, <span class="accent">solved.</span></h1>
     <p class="lead">
       The live level player already knows every answer. Amethyst reads it, rings the
@@ -179,6 +179,12 @@
           </div>
           <div class="step">
             <div>
+              <h4>Safari — extension app</h4>
+              <p><a href="https://github.com/Ropro15/anton-cheat/releases/latest/download/AmethystSafari-mac.app.zip" style="color:var(--accent)">Download the macOS app</a> (or the <a href="https://github.com/Ropro15/anton-cheat/releases/latest/download/AmethystSafari-ios.ipa" style="color:var(--accent)">iOS IPA</a>), open it once, then Safari → Settings → Extensions → Amethyst. The content script injects the panel into the page world at document start, so it gets the same <code class="inline">window.app</code> and level-player access as the iOS wrapper.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div>
               <h4>Anywhere else — userscript</h4>
               <p>Install <a href="dist/amethyst.user.js" download style="color:var(--accent)">amethyst.user.js</a> in Userscripts (Safari), Stay, Tampermonkey or Violentmonkey. It matches anton.app and runs at document-start.</p>
             </div>
@@ -196,7 +202,9 @@ node tools/test.mjs
 <span class="c"># outputs</span>
 ios/AntonCheat/AntonCheat.js   <span class="c"># wrapper injector</span>
 web/amethyst.js                <span class="c"># pages build</span>
-extension/amethyst.js          <span class="c"># content script</span></pre>
+extension/amethyst.js          <span class="c"># content script</span>
+dist/amethyst-safari/          <span class="c"># safari extension</span>
+dist/amethyst-safari.zip       <span class="c"># safari bundle</span></pre>
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px">
           <a class="btn primary sm" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa">Download IPA</a>
           <a class="btn sm" href="https://github.com/Ropro15/anton-cheat/releases" target="_blank" rel="noopener">Releases</a>

@@ -15,6 +15,22 @@ default.
 
 ---
 
+## What's new in v3.2.4
+
+- **Safari extension:** `safari/` is a complete web-extension source — manifest,
+  toolbar popup, isolated-world bridge and a generated `boot.js` that injects
+  the injector into the page world at document start. Safari content scripts
+  normally cannot see `window.app`, `window.log` or the level player; this
+  boots them in the page, so the panel has the exact same API access as the
+  iOS wrapper. Works in Safari on macOS and in Safari on iOS/iPadOS.
+- **Build pipeline:** `node tools/build-safari.mjs` builds
+  `dist/amethyst-safari/` and a forward-slash `amethyst-safari.zip`.
+  `.github/workflows/safari.yml` converts it with
+  `safari-web-extension-converter` and produces an unsigned macOS `.app.zip`
+  and an unsigned iOS `.ipa`. The release workflow ships all three.
+- **Toolbar popup:** Panel, Win 3★, Coins, Solve and Reload app shortcuts that
+  relay into the page through a small bridge, no background worker needed.
+
 ## What's new in v3.2.3
 
 - **Win works from the finish page too:** if you are sitting on an old failed

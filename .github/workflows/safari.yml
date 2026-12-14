@@ -1,0 +1,108 @@
+name: safari
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "safari/**"
+      - "tools/build-safari.mjs"
+      - "src/**"
+      - ".github/workflows/safari.yml"
+  pull_request:
+    paths:
+      - "safari/**"
+      - "tools/build-safari.mjs"
+      - ".github/workflows/safari.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: safari-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: build injector + safari bundle
+        run: |
+          npm install --no-audit --no-fund
+          node tools/build.mjs
+          node tools/build-safari.mjs
+          node tools/test.mjs
+
+      - name: convert for macOS
+        run: |
+          mkdir -p build/mac
+          xcrun safari-web-extension-converter dist/amethyst-safari \
+            --project-location build/mac \
+            --app-name AmethystSafari \
+            --bundle-identifier llc.olltaterfx.amethyst.safari \
+            --macos-only --no-open --no-prompt --force
+
+      - name: build macOS app
+        run: |
+          xcodebuild \
+            -project build/mac/AmethystSafari/AmethystSafari.xcodeproj \
+            -scheme "AmethystSafari (macOS)" \
+            -configuration Release \
+            -destination 'platform=macOS' \
+            -derivedDataPath build/dd-mac \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          mkdir -p dist
+          APP=$(find build/dd-mac/Build/Products/Release -maxdepth 1 -name "*.app" | head -1)
+          echo "app: $APP"
+          ditto -c -k --keepParent "$APP" dist/AmethystSafari-mac.app.zip
+          ls -lh dist/AmethystSafari-mac.app.zip
+
+      - name: convert for iOS
+        run: |
+          mkdir -p build/ios
+          xcrun safari-web-extension-converter dist/amethyst-safari \
+            --project-location build/ios \
+            --app-name AmethystSafari \
+            --bundle-identifier llc.olltaterfx.amethyst.safari \
+            --ios-only --no-open --no-prompt --force
+
+      - name: package iOS ipa
+        run: |
+          xcodebuild \
+            -project build/ios/AmethystSafari/AmethystSafari.xcodeproj \
+            -scheme "AmethystSafari (iOS)" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/safari-ios.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ENABLE_BITCODE=NO \
+            archive
+          rm -rf Payload AmethystSafari-ios.ipa
+          mkdir -p Payload
+          cp -R build/safari-ios.xcarchive/Products/Applications/AmethystSafari.app Payload/
+          rm -rf Payload/AmethystSafari.app/_CodeSignature
+          find Payload/AmethystSafari.app -name "*.mobileprovision" -delete
+          zip -qry AmethystSafari-ios.ipa Payload
+          mv AmethystSafari-ios.ipa dist/
+          ls -lh dist/AmethystSafari-ios.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AmethystSafari
+          path: |
+            dist/AmethystSafari-mac.app.zip
+            dist/AmethystSafari-ios.ipa
+            dist/amethyst-safari.zip
+          if-no-files-found: error
+          retention-days: 30
