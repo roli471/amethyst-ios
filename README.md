@@ -15,6 +15,20 @@ default.
 
 ---
 
+## What's new in v3.2.2
+
+- **Win 3★ is now instant:** one press fills the whole progress bar green and
+  calls the player's own `finish()`. ANTON computes the score from the bar
+  (`round(green * 3 / total, 1)`), so a full green bar logs `score: 3` — the
+  finish page animates 3 stars, the crown lands, and `totalStars` /
+  `totalCrowns` both count it. No slide loop, no skipping, no answers typed.
+- **Repairing an already-failed lesson:** if you are sitting on a finish page
+  from an old 0/1/2-star run, Win rewrites that level's last `finishLevel`
+  event to score 3 (keeping its level path, block and duration) and reloads,
+  so the crown and stars replace the fail.
+- **Skipped/fake results cleared:** a leftover `skipFakeResult` from the skip
+  popup is nulled before finishing so it can never pin the score below 3.
+
 ## What's new in v3.2.1
 
 - **Coins actually stick:** the wallet patch now rewrites storage on the way

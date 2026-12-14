@@ -16,8 +16,8 @@
  * Source is split under src/ and stitched into one file by tools/build.mjs.
  */
 
-var VERSION = "3.2.1";
-var BUILD_TAG = "amethyst.3.2.1";
+var VERSION = "3.2.2";
+var BUILD_TAG = "amethyst.3.2.2";
 
 if (window.__antonCheatLoaded) return;
 window.__antonCheatLoaded = true;
@@ -2295,27 +2295,149 @@ async function typeAnswerNow() {
   toast(ok ? "typed" : "type failed");
 }
 
-/* Drive the real lesson loop to the finish line with star-safe rules.
-   Never calls the player's finish handle or playNextSlide: the app scores
-   only the green tasks it actually checked, so a shortcut ends the lesson
-   as a fail. */
+/* ---------- instant 3-star win ----------
+   ANTON computes the finish score from progressBar stats:
+     score = round(totalGreen * 3 / (totalGreen + totalRed + totalGrey), 1)
+   and the finish page reads the logged finishLevel event. Filling the bar
+   with green progress and calling the player's own finish() logs score 3,
+   which is what the star animation, the crown, totalStars and totalCrowns
+   all read. No slide loop, no skipping. */
+
+function lessonBarInfo(lp) {
+  var bar = scriptValue(lp, "progressBar");
+  var stats = null;
+  if (bar && typeof bar.getStats === "function") {
+    try { stats = bar.getStats(); } catch (e) {}
+  }
+  var total = stats
+    ? Math.max(Number(stats.totalProgressElements) || 0, Number(stats.startProgressElements) || 0)
+    : 0;
+  if (!total) {
+    var slides = scriptValue(lp, "slides");
+    if (Array.isArray(slides)) {
+      for (var i = 0; i < slides.length && i < 200; i++) {
+        var n = Number(scriptValue(slides[i], "totalProgressElements"));
+        if (isFinite(n) && n > 0) total += n;
+      }
+    }
+  }
+  if (!total) total = 1;
+  return { bar: bar, stats: stats, total: total };
+}
+
+function fillBarAllGreen(lp) {
+  var info = lessonBarInfo(lp);
+  var stats = info.stats;
+  if (stats) {
+    stats.totalProgressElements = info.total;
+    stats.startProgressElements = info.total;
+    stats.totalGreen = info.total;
+    stats.totalRed = 0;
+    stats.totalGrey = 0;
+    var colors = [];
+    for (var i = 0; i < info.total && i < 2000; i++) colors.push("green");
+    stats.progressColors = colors;
+  }
+  return info;
+}
+
+/* Build a finishLevel event matching the shape the app logs, so the star and
+   crown counters (last event per puid with score 3) pick it up. */
+function finishEventTemplate(lp, info, last) {
+  var level = scriptValue(lp, "level") || {};
+  var block = scriptValue(level, "parentBlock") || {};
+  return {
+    event: "finishLevel",
+    puid: scriptValue(level, "puid") || scriptValue(lp, "lessonPageUid") || "",
+    level: (last && last.level) || scriptValue(level, "path") || "",
+    levelTitle: (last && last.levelTitle) || scriptValue(level, "title") || "",
+    blockPuid: (last && last.blockPuid) || scriptValue(block, "puid"),
+    blockTitle: (last && last.blockTitle) || scriptValue(block, "title"),
+    corrects: info.total,
+    mistakes: 0,
+    resolved: 0,
+    total: info.total,
+    progressColors: info.total + "g",
+    duration: (last && last.duration) || 1,
+    atoms: scriptValue(lp, "totalAtoms"),
+    score: 3,
+    round: scriptValue(lp, "round"),
+    type: (last && last.type) || scriptValue(level, "type") || "normal"
+  };
+}
+
+function completeLessonLog(lp, info) {
+  var lg = scriptValue(lp, "log") || window.log;
+  if (!lg || typeof lg.log !== "function") return "error";
+  var level = scriptValue(lp, "level") || {};
+  var puid = String(scriptValue(level, "puid") || "");
+  var list = [];
+  try { if (typeof lg.list === "function") list = lg.list("finishLevel") || []; } catch (e) {}
+  var last = null;
+  for (var i = list.length - 1; i >= 0; i--) {
+    if (String(list[i] && list[i].puid) === puid) { last = list[i]; break; }
+  }
+  if (last && +last.score === 3) return "exists";
+  try {
+    lg.log(finishEventTemplate(lp, info, last));
+    return "logged";
+  } catch (e2) { dlog("finish log error", String(e2)); return "error"; }
+}
+
 function winLessonNow() {
   var lp = currentPlayer();
   if (!lp) { toast("open a lesson first"); return; }
-  if (scriptValue(lp, "isFinished")) { toast("lesson already finished"); return; }
-  var s = state.settings;
-  s.starSafe = true;
-  s.autoPilot = true;
-  s.pilotForceSkip = false;
-  state.stats.pilotRuns = (state.stats.pilotRuns || 0) + 1;
+  var info = fillBarAllGreen(lp);
+
+  /* already finished (old finish page still open): supersede its event */
+  if (scriptValue(lp, "isFinished")) {
+    var healed = completeLessonLog(lp, info);
+    if (healed === "exists") { toast("already 3 stars + crown"); return; }
+    toast(healed === "logged" ? "3 stars + crown saved · reloading" : "could not write stars");
+    if (healed === "logged") {
+      state.stats.lessonWins = (state.stats.lessonWins || 0) + 1;
+      saveStats();
+      confettiBurst("full");
+      nativeHaptic("success");
+      setTimeout(function () {
+        try { window.location.reload(); } catch (e) {}
+      }, 900);
+    }
+    return;
+  }
+
+  /* stop the pilot from touching this slide while the finish page loads */
+  var p = state.pilot;
+  p.active = false;
+  p.phase = "done";
+  p.nextAt = Date.now() + 60000;
+  /* hold marathon off the finish page long enough for the stars to land */
+  p.lastNudge = Date.now() + 120000;
+
+  state.stats.wins = (state.stats.wins || 0) + 1;
+  state.stats.lessonWins = (state.stats.lessonWins || 0) + 1;
   saveStats();
-  onSettingChange("autoPilot");
-  saveSettings();
-  if (typeof syncControls === "function") syncControls();
-  state.pilot.stuckAt = Date.now();
-  state.pilot.nextAt = 0;
-  toast("win run · solving every slide for 3 stars");
-  nativeHaptic("medium");
+
+  var finished = false;
+  /* a previous skip popup may have pinned a fake score; clear it so the
+     finish event scores from the green bar we just filled */
+  try { lp.skipFakeResult = null; } catch (e0) {}
+  if (typeof lp.finish === "function") {
+    try { lp.finish(); finished = true; }
+    catch (e) { dlog("finish error", String(e)); }
+  }
+  if (!finished) {
+    /* no finish handle: log the event ourselves and open the finish page */
+    completeLessonLog(lp, info);
+    try { lp.isFinished = true; } catch (e2) {}
+    if (typeof lp.onFinish === "function") {
+      setTimeout(function () { try { lp.onFinish(); } catch (e3) {} }, 400);
+    }
+  }
+  toast("3 stars + crown · " + info.total + "/" + info.total + " green");
+  confettiBurst("full");
+  nativeHaptic("success");
+  beep(880, 0.14);
 }
 
 function forceCheckNow() {
@@ -5874,7 +5996,8 @@ function renderLesson() {
   actions.appendChild(nextBtn);
 
   var winBtn = h("button", "btn");
-  winBtn.innerHTML = icon("win") + "<span>Win</span>";
+  winBtn.innerHTML = icon("win") + "<span>Win 3★</span>";
+  winBtn.title = "Fill the bar green and finish: 3 stars + crown, no slide loop.";
   on(winBtn, "click", winLessonNow);
   actions.appendChild(winBtn);
   scroll.appendChild(actions);
@@ -6854,6 +6977,7 @@ window.__amethyst = {
   close: closePanel,
   toggle: togglePanel,
   solve: solveNow,
+  win: winLessonNow,
   highlight: refreshHighlight,
   ghostConnect: ghostConnect,
   openExternal: openExternal,

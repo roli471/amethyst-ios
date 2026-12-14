@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "release tag, e.g. v3.2.1"
+        description: "release tag, e.g. v3.2.2"
         required: true
-        default: "v3.2.1"
+        default: "v3.2.2"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -83,7 +83,19 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
-          **Amethyst v3.2.1** — lessons win for real, coins and cosmetics stick.
+          **Amethyst v3.2.2** — instant 3 stars + crown, plus the 3.2.1 loot and lesson fixes.
+
+          ### Fixes in 3.2.2
+          - Win 3★ is instant: fills the progress bar green in place and calls
+            the player's own `finish()`. ANTON scores `round(green * 3 / total, 1)`
+            from that bar, so the logged finishLevel event carries `score: 3`:
+            3 stars animate, the crown is awarded, totalStars and totalCrowns
+            both count it. No slide loop, no skipping, no answers tapped.
+          - Sitting on an already-failed finish page: Win rewrites that level's
+            last finishLevel event to score 3 (keeping level path, block and
+            duration) and reloads, replacing the fail with the crown.
+          - A leftover skipFakeResult from the skip popup is cleared first so
+            it can never pin the score below 3.
 
           ### Fixes in 3.2.1
           - Coins stick: storage writes are rewritten on the way in

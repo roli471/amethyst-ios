@@ -1094,7 +1094,8 @@ function renderLesson() {
   actions.appendChild(nextBtn);
 
   var winBtn = h("button", "btn");
-  winBtn.innerHTML = icon("win") + "<span>Win</span>";
+  winBtn.innerHTML = icon("win") + "<span>Win 3★</span>";
+  winBtn.title = "Fill the bar green and finish: 3 stars + crown, no slide loop.";
   on(winBtn, "click", winLessonNow);
   actions.appendChild(winBtn);
   scroll.appendChild(actions);

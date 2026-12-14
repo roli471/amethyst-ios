@@ -71,7 +71,7 @@ mkdirSync(join(root, "dist"), { recursive: true });
 const userscript = `// ==UserScript==
 // @name         Amethyst for ANTON
 // @namespace    llc.olltaterfx.amethyst
-// @version      3.2.1
+// @version      3.2.2
 // @description  On-device answer key, autopilot and score lab for anton.app
 // @match        https://anton.app/*
 // @match        https://*.anton.app/*

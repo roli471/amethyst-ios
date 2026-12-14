@@ -110,6 +110,7 @@ window.__amethyst = {
   close: closePanel,
   toggle: togglePanel,
   solve: solveNow,
+  win: winLessonNow,
   highlight: refreshHighlight,
   ghostConnect: ghostConnect,
   openExternal: openExternal,

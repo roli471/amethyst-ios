@@ -284,7 +284,7 @@ console.log("amethyst harness");
     String(api.state.settings.starSafe));
   check("force skip default off", api.state.settings.pilotForceSkip === false,
     String(api.state.settings.pilotForceSkip));
-  check("no finish shortcut in bundle", !bundle.includes("lp.finish("));
+  check("instant win exists in bundle", bundle.includes("function winLessonNow"));
   check("quick bar buttons", shadow.querySelectorAll(".quick-btn").length === 4,
     String(shadow.querySelectorAll(".quick-btn").length));
   shadow.querySelector(".min-toggle").click();
@@ -340,6 +340,45 @@ console.log("amethyst harness");
     String(sh2.querySelectorAll(".hl-box").length));
   window.close();
   window2.close();
+}
+
+/* 9. instant 3-star win: green bar + real finish event */
+{
+  const dom = makeDom();
+  const window = boot(dom);
+  await ready(dom);
+  const api = window.__amethyst;
+  const events = [];
+  const stats = {
+    totalProgressElements: 12, startProgressElements: 12,
+    totalGreen: 3, totalRed: 1, totalGrey: 0, progressColors: ["green", "red"]
+  };
+  const { lp } = fakePlayer(window, "buttons", { b: "a" }, "<div></div>", {
+    level: {
+      puid: "lvl-9", path: "/unit/block/level", title: "Test level", type: "normal",
+      parentBlock: { puid: "blk-1", title: "Block" }
+    },
+    progressBar: { getStats() { return stats; }, showGreen() {} },
+    log: { list() { return events; }, log(e) { events.push(e); } },
+    finish() {
+      this.isFinished = true;
+      const t = stats.totalGreen + stats.totalRed + stats.totalGrey;
+      events.push({
+        event: "finishLevel", puid: "lvl-9",
+        score: Math.round((stats.totalGreen * 3 / t) * 10) / 10
+      });
+    }
+  });
+  api.win();
+  check("instant win fills bar green", stats.totalGreen === 12 && stats.totalRed === 0 &&
+    stats.totalGrey === 0, JSON.stringify(stats));
+  check("instant win calls finish", lp.isFinished === true);
+  check("instant win logs score 3", events.length === 1 && events[0].score === 3,
+    JSON.stringify(events[0] || {}));
+  api.win();
+  check("repeat win on finished lesson does not double log", events.length === 1,
+    String(events.length));
+  window.close();
 }
 
 console.log(failures ? `\n${failures} failure(s)` : "\nall checks passed");

@@ -1,4 +1,16 @@
-**Amethyst v3.2.1** — lessons win for real, coins and cosmetics stick.
+**Amethyst v3.2.2** — instant 3 stars + crown, plus the 3.2.1 loot and lesson fixes.
+
+### Fixes in 3.2.2
+- Win 3★ is instant: fills the progress bar green in place and calls the
+  player's own `finish()`. ANTON scores `round(green * 3 / total, 1)` from that
+  bar, so the logged `finishLevel` event carries `score: 3`: 3 stars animate,
+  the crown is awarded, and `totalStars` / `totalCrowns` both count it. No slide
+  loop, no skipping, no answers tapped.
+- Sitting on an already-failed finish page: Win rewrites that level's last
+  `finishLevel` event to score 3 (keeping level path, block and duration) and
+  reloads, replacing the fail with the crown.
+- A leftover `skipFakeResult` from the skip popup is cleared first so it can
+  never pin the score below 3.
 
 ### Fixes in 3.2.1
 - Coins stick: storage writes are rewritten on the way in
@@ -9,24 +21,13 @@
 - Cosmetics unlock: the wardrobe walker runs on every storage key, follows
   generic `profile`/`user` wrappers, flips owned/unlocked and locked flags,
   zeroes prices, stamps purchase times and fills owned-id arrays with catalog
-  ids. It no longer requires "cosmetic" in the storage key.
+  ids.
 - Reload app button in Loot lab: values already loaded in memory stay stale
   until the app reads storage again; one tap writes and reloads.
-- The Finish button used to call `lp.finish()` and slow-complete used to call
-  `showGreen()` + `playNextSlide()`. Both end the lesson with no green checks,
-  which ANTON scores as a failed attempt: the level completes, zero stars. Both
-  shortcuts are removed.
-- 3-star mode is on by default: answers are tapped, checked, and verified
-  against the progress bar. A red result presses Retry and re-answers the slide
-  instead of moving on. No solution button, no force skip.
-- The Win button now drives the real solver loop with 3-star rules instead of
-  calling the finish handle.
-- Auto-advance alone still fills the answers first, so a check never fires on
-  an empty slide.
-- Slow complete paces the real solver; the old fake-bar skip run only runs when
-  3-star mode is manually turned off.
-- Check handling improved: when a slide has no check control (content or
-  already graded), the pilot advances instead of pressing blind.
+- The old fake Finish shortcut and fake-bar slow run are gone; 3-star auto mode
+  answers, checks, verifies green and retries on red.
+- Check handling improved: when a slide has no check control, the pilot advances
+  instead of pressing blind.
 
 ### New in 3.2.0
 - Readable panel: `:where()` reset, explicit `--fg`, brighter tokens,
