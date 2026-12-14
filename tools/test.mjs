@@ -1,0 +1,239 @@
+﻿/*
+ * Harness: loads the built injector into jsdom, mounts a fake ANTON player,
+ * and checks extraction, option matching, highlighting and the autopilot
+ * without a network or an iOS device.
+ *
+ *   node tools/test.mjs
+ */
+import { readFileSync } from "node:fs";
+import { JSDOM, VirtualConsole } from "jsdom";
+
+const bundle = readFileSync(new URL("../ios/AntonCheat/AntonCheat.js", import.meta.url), "utf8");
+
+function makeDom() {
+  const vc = new VirtualConsole();
+  vc.on("jsdomError", (e) => console.log("  jsdom:", e.message));
+  vc.on("error", (msg) => console.log("  page error:", msg));
+  const dom = new JSDOM(
+    `<!DOCTYPE html><html lang="en"><head><title>anton</title></head><body>
+      <main id="app">
+        <div id="slide"></div>
+      </main>
+    </body></html>`,
+    { url: "https://anton.app/", pretendToBeVisual: true, runScripts: "outside-only", virtualConsole: vc }
+  );
+  return dom;
+}
+
+function mountSlide(document, trainer, markup) {
+  const host = document.getElementById("slide");
+  host.innerHTML = markup;
+  return host;
+}
+
+let failures = 0;
+function check(name, cond, extra) {
+  if (cond) {
+    console.log(`  ok   ${name}`);
+  } else {
+    failures++;
+    console.log(`  FAIL ${name}${extra ? " â€” " + extra : ""}`);
+  }
+}
+
+function boot(dom) {
+  const { window } = dom;
+  window.eval(bundle);
+  return window;
+}
+
+async function ready(dom) {
+  await new Promise((r) => setTimeout(r, 80));
+  return dom.window;
+}
+
+function fakePlayer(window, traineri, atom, markup, extra = {}) {
+  mountSlide(window.document, traineri, markup);
+  const slide = {
+    puid: "s1",
+    trainerParams: { trainer: traineri, instruction: "Pick the thing" },
+    atom,
+    levelParams: { title: "Unit 4 Â· Basics" },
+    div: window.document.getElementById("slide")
+  };
+  const lp = {
+    lessonPageUid: "lesson-1",
+    currentSlideIndex: 0,
+    currentSlide: slide,
+    isFinished: false,
+    slides: [slide],
+    progressBar: {
+      getStats() { return { totalGreen: 2, totalRed: 0, totalProgressElements: 8 }; },
+      showGreen() { this.green = (this.green || 0) + 1; }
+    },
+    playNextSlide() { this.next = (this.next || 0) + 1; },
+    ...extra
+  };
+  window.app = { currentPage: { levelPlayer: lp } };
+  return { lp, slide };
+}
+
+console.log("amethyst harness");
+
+/* 1. buttons */
+{
+  const dom = makeDom();
+  const window = boot(dom);
+  await ready(dom);
+  const { lp, slide } = fakePlayer(
+    window, "buttons",
+    { b: "apples ++bananas cherries" },
+    '<div class="exercise"><button class="answer">apples</button><button class="answer">bananas</button><button class="answer">cherries</button></div>'
+  );
+  const api = window.__amethyst;
+  check("boots", !!api && api.version === "3.0.0");
+  const plan = api.analyze(slide);
+  check("buttons trainer", plan.trainer === "buttons");
+  check("buttons answer", plan.answer === "bananas", plan.answer);
+  check("buttons step", plan.steps[0] && plan.steps[0].kind === "tap" && plan.steps[0].label === "bananas");
+
+  const opts = api.options(slide);
+  check("options found", opts.length === 3, String(opts.length));
+
+  [...window.document.querySelectorAll(".answer")].forEach((b) => {
+    b.addEventListener("click", () => { b.dataset.clicked = "1"; });
+  });
+  api.solve();
+  await new Promise((r) => setTimeout(r, 800));
+  const bananas = [...window.document.querySelectorAll(".answer")].find((b) => b.textContent === "bananas");
+  check("solve clicked", bananas && bananas.dataset.clicked === "1");
+  check("stats taps", api.state.stats.autoTaps > 0, String(api.state.stats.autoTaps));
+
+  api.state.settings.highlightCorrect = true;
+  api.highlight();
+  const marks = window.document.getElementById("anton-cheat-host").shadowRoot.querySelectorAll(".hl-box");
+  check("highlight marks", marks.length === 1, String(marks.length));
+  window.close();
+}
+
+/* 2. gap typing */
+{
+  const dom = makeDom();
+  const window = boot(dom);
+  await ready(dom);
+  const { slide } = fakePlayer(
+    window, "gap",
+    { b: "I drink ((++coffee)) every morning." },
+    '<div class="gap"><span class="gap-chip">coffee</span><span class="gap-chip">tea</span></div>'
+  );
+  const plan = window.__amethyst.analyze(slide);
+  check("gap answer", plan.answer === "coffee", plan.answer);
+  check("gap tapOrType", plan.steps[0] && plan.steps[0].kind === "tapOrType");
+  window.close();
+}
+
+/* 3. spelling */
+{
+  const dom = makeDom();
+  const window = boot(dom);
+  await ready(dom);
+  const { slide } = fakePlayer(
+    window, "spelling",
+    { word: "apple" },
+    '<div class="spelling"><input type="text" class="answer-input" /></div>'
+  );
+  const plan = window.__amethyst.analyze(slide);
+  check("spelling text", plan.typed === "apple", plan.typed);
+  check("spelling keys", plan.keys.join("") === "apple", plan.keys.join(""));
+  const { lp } = { lp: null };
+  window.__amethyst.solve();
+  await new Promise((r) => setTimeout(r, 300));
+  const input = window.document.querySelector("input");
+  check("spelling filled", input.value === "apple", input.value);
+  window.close();
+}
+
+/* 4. word builder keyboard chips */
+{
+  const dom = makeDom();
+  const window = boot(dom);
+  await ready(dom);
+  const { slide } = fakePlayer(
+    window, "wordBuilder",
+    { b: "<gap>++p++l++a++n++t</gap>" },
+    '<div class="builder"><button class="key">p</button><button class="key">l</button><button class="key">a</button><button class="key">n</button><button class="key">t</button><button class="key">x</button></div>'
+  );
+  const plan = window.__amethyst.analyze(slide);
+  check("wordBuilder answer", plan.answer === "plant", plan.answer);
+  check("wordBuilder letter steps", plan.steps.length === 5, String(plan.steps.length));
+  window.close();
+}
+
+/* 5. drag group */
+{
+  const dom = makeDom();
+  const window = boot(dom);
+  await ready(dom);
+  const { slide } = fakePlayer(
+    window, "dragGroup",
+    {
+      b: "",
+      atoms: [
+        { b: "apple", cat: 0 },
+        { b: "carrot", cat: 1 }
+      ]
+    },
+    '<div class="groups"><button class="item">apple</button><button class="item">carrot</button><button class="group">fruit</button><button class="group">veg</button></div>',
+    {}
+  );
+  slide.trainerParams = { trainer: "dragGroup", cats: ["fruit", "veg"] };
+  const plan = window.__amethyst.analyze(slide);
+  check("dragGroup answer", /fruit: apple/.test(plan.answer), plan.answer);
+  check("dragGroup steps", plan.steps.filter((s) => s.kind === "drag").length === 2,
+    String(plan.steps.filter((s) => s.kind === "drag").length));
+  window.close();
+}
+
+/* 6. multiple choice image + typed fallback */
+{
+  const dom = makeDom();
+  const window = boot(dom);
+  await ready(dom);
+  const { slide } = fakePlayer(
+    window, "multipleChoice",
+    { b: "" },
+    '<div class="choices"><button class="choice"><img/></button><button class="choice"><img/></button></div>'
+  );
+  slide.atom = { b: [{ correct: false }, { correct: true }] };
+  const plan = window.__amethyst.analyze(slide);
+  check("mc correct labels fallback", plan.answer.length > 0, plan.answer);
+  window.close();
+}
+
+/* 7. ui controls mount every tab */
+{
+  const dom = makeDom();
+  const window = boot(dom);
+  await ready(dom);
+  const api = window.__amethyst;
+  api.open();
+  const shadow = window.document.getElementById("anton-cheat-host").shadowRoot;
+  check("shell rendered", !!shadow.querySelector(".shell"));
+  check("rail tabs", shadow.querySelectorAll(".rail-tab").length === 6,
+    String(shadow.querySelectorAll(".rail-tab").length));
+  for (const tab of ["games", "tools", "style", "loot", "more", "lesson"]) {
+    const btn = shadow.querySelector(`.rail-tab[data-tab="${tab}"]`);
+    btn.click();
+    const rows = shadow.querySelectorAll(".row").length;
+    check(`tab ${tab} mounts controls`, rows > 1, String(rows));
+  }
+  const sw = shadow.querySelector('.sw[data-key="highlightCorrect"]');
+  check("toggle present", !!sw);
+  sw.click();
+  check("toggle flips", api.state.settings.highlightCorrect === false);
+  window.close();
+}
+
+console.log(failures ? `\n${failures} failure(s)` : "\nall checks passed");
+process.exit(failures ? 1 : 0);
+

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Amethyst for ANTON</title>
+<meta name="description" content="Amethyst — an on-device answer key, autopilot and score lab for anton.app. iOS wrapper, browser extension, remote control, zero servers.">
+<meta name="theme-color" content="#08060d">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 27 11l-4 15H9L5 11 16 3Z' fill='none' stroke='%23b18cff' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<header class="topbar" id="topbar">
+  <div class="wrap">
+    <a class="logo" href="#">
+      <span class="mark">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M16 3.2 27 11l-4.1 15.4H9.1L5 11 16 3.2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M5.2 11.2h21.6M16 3.5 11.4 26.2M16 3.5l4.6 22.7M9.2 26l6.8-14.8L22.8 26" stroke="currentColor" stroke-width="1" opacity=".55"/>
+        </svg>
+      </span>
+      <span class="name">AMETHYST<em> //</em><span class="sub">for anton</span></span>
+    </a>
+    <nav class="nav">
+      <a href="#features">Features</a>
+      <a href="#play">Play</a>
+      <a href="remote.html">Remote</a>
+      <a href="#install">Install</a>
+      <a href="demo.html" class="btn sm">Try demo</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <span class="eyebrow"><i></i> v3.0 · answer key, autopilot, score lab</span>
+    <h1>ANTON, <span class="accent">solved.</span></h1>
+    <p class="lead">
+      The live level player already knows every answer. Amethyst reads it, rings the
+      right options, types what needs typing, and can run a whole lesson on its own —
+      in the iOS wrapper, in Chrome, or from a phone across the room.
+    </p>
+    <div class="hero-actions">
+      <a class="btn primary" href="play.html">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M8 5.5v13l11-6.5-11-6.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        Open browser player
+      </a>
+      <a class="btn" href="demo.html">Try the panel</a>
+      <a class="btn ghost" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa">Download iOS IPA</a>
+    </div>
+    <div class="hero-stats">
+      <div><strong>205 KB</strong><span>one JS injector</span></div>
+      <div><strong>40+</strong><span>trainer types handled</span></div>
+      <div><strong>0</strong><span>servers, proxies, certs</span></div>
+      <div><strong>6</strong><span>tabs in the panel</span></div>
+    </div>
+  </section>
+
+  <section class="section wrap" id="features">
+    <div class="section-head">
+      <h2>What's in the box</h2>
+      <p>Everything is read from the live app. Nothing is uploaded.</p>
+    </div>
+    <div class="grid g3">
+      <article class="card">
+        <div class="num">01 / ANSWER</div>
+        <h3>Live answer extraction</h3>
+        <p>Reads atoms, trainer params, gap marks, word-builder tags, drag solutions and correct flags, then shows the answer for the exact slide on screen.</p>
+      </article>
+      <article class="card">
+        <div class="num">02 / PILOT</div>
+        <h3>Auto + full auto-solve</h3>
+        <p>Taps choices, types into fields or the on-screen keyboard, fills dot stripes, drags pairs, presses check, continues, and falls back to the app's own solution.</p>
+      </article>
+      <article class="card">
+        <div class="num">03 / HIGHLIGHT</div>
+        <h3>Works in every mode</h3>
+        <p>Rings multiple choice, gap chips, picture grids, keyboard keys and drag pairs. Number badges show the tap order; distractors can fade out.</p>
+      </article>
+      <article class="card">
+        <div class="num">04 / SCORES</div>
+        <h3>Score lab</h3>
+        <p>Multiplier, floor, exact value, zero-display mode, infinite tries, time scale, sound toggle. Hooks both pixiApp.highscore and the shared score log.</p>
+      </article>
+      <article class="card">
+        <div class="num">05 / STREAM</div>
+        <h3>Stream proof</h3>
+        <p>UIKit screen-capture detection hides the whole layer. Triple-tap anywhere brings it back. Capture heuristics cover the browser too.</p>
+      </article>
+      <article class="card">
+        <div class="num">06 / REMOTE</div>
+        <h3>Ghost link</h3>
+        <p>Publishes each slide to a phone over MQTT. The remote shows the answer huge and can solve, check, type or advance — with the device screen off.</p>
+      </article>
+      <article class="card">
+        <div class="num">07 / STYLE</div>
+        <h3>A panel that doesn't look generated</h3>
+        <p>Six themes, eight accents, rail navigation, glass shell, custom switches, segmented controls, a gem bubble that hides in plain sight.</p>
+      </article>
+      <article class="card">
+        <div class="num">08 / VISUALS</div>
+        <h3>Page-level toys</h3>
+        <p>Dim overlay, warm tint, contrast pass, progress-bar glow, accent selection, cursor trail and shard confetti on wins.</p>
+      </article>
+      <article class="card">
+        <div class="num">09 / LOOT</div>
+        <h3>Economy lab</h3>
+        <p>Scans local storage and live app objects for coin-like fields, rewrites them, and flips owned/unlocked flags on cosmetic objects. All local.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section wrap" id="play">
+    <div class="section-head">
+      <h2>Browser player</h2>
+      <p>Any device, any browser. The PC does not need to be on.</p>
+    </div>
+    <div class="split">
+      <div class="player-frame">
+        <div class="bar">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <div class="url" id="frame-url">https://anton.app/</div>
+          <a class="btn sm" href="https://anton.app/" target="_blank" rel="noopener">Open tab</a>
+        </div>
+        <iframe id="anton-frame" src="https://anton.app/" title="ANTON" loading="lazy" referrerpolicy="no-referrer"></iframe>
+        <div class="frame-note">
+          <span class="badge on">note</span>
+          <div>ANTON may refuse to be framed by another origin. If it stays blank, use
+          <b>Open tab</b> — the browser player page explains the one-tap injection path.</div>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card">
+          <div class="iconline">
+            <span class="box"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="4.5" width="17" height="15" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 9h17M8 13h8M8 16h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+            <h3 style="margin:0">Three ways to inject</h3>
+          </div>
+          <ul class="list">
+            <li><b>iOS wrapper</b> — the IPA bundles the injector and runs it at document start.</li>
+            <li><b>Chrome / Edge extension</b> — load the folder unpacked, content script matches <code class="inline">anton.app</code>.</li>
+            <li><b>Userscript</b> — Safari Userscripts / Stay, or any managers on desktop.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <div class="iconline">
+            <span class="box"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v10m0 0 4-4m-4 4L8 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+            <h3 style="margin:0">No desktop relay</h3>
+          </div>
+          <p style="margin-top:4px">
+            The GitHub Pages build is static — open it from any phone. The extension and
+            userscript run on the device itself; there is no session to keep alive on a PC.
+            The optional remote only needs the phone that runs ANTON and the phone that watches.
+          </p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap" id="install">
+    <div class="section-head">
+      <h2>Install</h2>
+      <p>Pick the box you live in.</p>
+    </div>
+    <div class="split">
+      <div>
+        <div class="steps">
+          <div class="step">
+            <div>
+              <h4>iOS — sideload the wrapper</h4>
+              <p><a href="https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa" style="color:var(--accent)">Download the unsigned IPA</a> and install with AltStore, Sideloadly or TrollStore. Log in to ANTON inside the wrapper; the panel boots with the page.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div>
+              <h4>Chrome / Edge — unpacked extension</h4>
+              <p>Download the repo, open <code class="inline">chrome://extensions</code>, enable developer mode, “Load unpacked”, pick the <code class="inline">extension</code> folder. Every anton.app tab gets the panel.</p>
+            </div>
+          </div>
+          <div class="step">
+            <div>
+              <h4>Anywhere else — userscript</h4>
+              <p>Install <code class="inline">dist/amethyst.user.js</code> in Userscripts (Safari), Stay, Tampermonkey or Violentmonkey. It matches anton.app and runs at document-start.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <pre><span class="c"># build from source</span>
+git clone https://github.com/Ropro15/anton-cheat
+cd anton-cheat
+npm install
+node tools/build.mjs
+node tools/test.mjs
+
+<span class="c"># outputs</span>
+ios/AntonCheat/AntonCheat.js   <span class="c"># wrapper injector</span>
+web/amethyst.js                <span class="c"># pages build</span>
+extension/amethyst.js          <span class="c"># content script</span></pre>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px">
+          <a class="btn primary sm" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa">Download IPA</a>
+          <a class="btn sm" href="https://github.com/Ropro15/anton-cheat/releases" target="_blank" rel="noopener">Releases</a>
+          <a class="btn sm" href="https://github.com/Ropro15/anton-cheat" target="_blank" rel="noopener">Source</a>
+          <a class="btn sm" href="play.html">Player</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap">
+    <div class="section-head">
+      <h2>How it reads a slide</h2>
+      <p>The answer key is already in the page.</p>
+    </div>
+    <div class="split">
+      <pre><span class="c">// buttons / multiple choice</span>
+{ b: <span class="s">"++bonjour  hello  salut"</span> }
+
+<span class="c">// gaps and word builder</span>
+{ b: <span class="s">"Je (( ++suis )) étudiant."</span> }
+{ b: <span class="s">"&lt;gap&gt;++p++l++a++n++t&lt;/gap&gt;"</span> }
+
+<span class="c">// live handles</span>
+window.app.currentPage.levelPlayer
+  .currentSlide.trainerParams.trainer
+  .currentSlide.atom.b
+</pre>
+      <div>
+        <ul class="list">
+          <li><b>Extraction first.</b> Every trainer gets a parser: tokens, gaps, tags, correct flags, drag solutions, dot counts.</li>
+          <li><b>DOM second.</b> Options are discovered by selector, filtered for visibility, and matched by exact text, containment then fuzzy score.</li>
+          <li><b>Actions third.</b> Clicks are native <code class="inline">el.click()</code>; typing uses the input value setter, then the on-screen key chips.</li>
+          <li><b>Fallback last.</b> If the DOM stalls, the app's own solution button is pressed, or <code class="inline">playNextSlide()</code>.</li>
+        </ul>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px">
+          <span class="badge on">local only</span>
+          <span class="badge on">idempotent</span>
+          <span class="badge">no proxy</span>
+          <span class="badge">no cert</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>AMETHYST · built for ANTON · <span id="year"></span></div>
+    <div style="display:flex; gap:14px">
+      <a href="demo.html">Demo</a>
+      <a href="remote.html">Remote</a>
+      <a href="play.html">Player</a>
+      <a href="https://github.com/Ropro15/anton-cheat" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  const bar = document.getElementById("topbar");
+  addEventListener("scroll", () => bar.classList.toggle("scrolled", scrollY > 6), { passive: true });
+  document.getElementById("year").textContent = new Date().getFullYear();
+</script>
+</body>
+</html>

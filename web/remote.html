@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#08060d">
+<title>Remote — Amethyst</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="remote">
+
+<header class="remote-top">
+  <a class="logo" href="index.html">
+    <span class="mark">
+      <svg viewBox="0 0 32 32" fill="none"><path d="M16 3.2 27 11l-4.1 15.4H9.1L5 11 16 3.2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5.2 11.2h21.6M16 3.5 11.4 26.2" stroke="currentColor" stroke-width="1" opacity=".55"/></svg>
+    </span>
+    <span class="name" style="font-size:10px">AMETHYST<em> //</em><span class="sub">remote</span></span>
+  </a>
+  <div class="remote-status" id="status"><i></i><span>offline</span></div>
+</header>
+
+<main class="remote-main">
+  <section class="remote-card">
+    <div class="remote-kicker">
+      <span class="pill" id="trainer">no slide</span>
+      <span id="page">waiting for link</span>
+      <span style="margin-left:auto" id="room-label"></span>
+    </div>
+    <div class="remote-title" id="title">Ghost link</div>
+    <div class="remote-sub" id="instr">Open Amethyst on the device that runs ANTON.</div>
+    <div class="remote-answer" id="answer">…</div>
+    <div class="remote-note" id="note"></div>
+
+    <div class="remote-actions">
+      <button class="btn primary" data-cmd="solve">Solve slide</button>
+      <button class="btn" data-cmd="check">Check</button>
+      <button class="btn" data-cmd="type">Type</button>
+      <button class="btn" data-cmd="next">Next</button>
+      <button class="btn" data-cmd="highlight">Highlight</button>
+      <button class="btn" data-cmd="ghost">Ghost</button>
+      <button class="btn" data-cmd="slow">Slow fill</button>
+    </div>
+
+    <div class="remote-feed" id="feed">
+      <div class="row"><span>waiting for the first slide…</span></div>
+    </div>
+
+    <div class="remote-join">
+      <input id="room-input" placeholder="room key" autocomplete="off" spellcheck="false">
+      <button class="btn primary" id="join">Join</button>
+    </div>
+    <div class="remote-help">
+      The room key is on the device under <b>More → Ghost link</b>. Both devices must use the
+      same room. Default broker is public EMQX over WSS; any MQTT-over-WebSocket endpoint works.
+      Rooms are just topics — use something unguessable.
+    </div>
+  </section>
+
+  <div style="height:16px"></div>
+  <div class="remote-help" style="text-align:center">
+    <a href="index.html" style="color:var(--accent)">home</a> ·
+    <a href="demo.html" style="color:var(--accent)">demo</a> ·
+    <a href="play.html" style="color:var(--accent)">player</a>
+  </div>
+</main>
+
+<div class="toast" id="toast" style="position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);padding:9px 14px;border-radius:9px;background:rgba(12,9,18,.96);border:1px solid var(--line);font-size:12px;opacity:0;pointer-events:none;transition:.22s;z-index:50"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const roomInput = $("room-input");
+  roomInput.value = params.get("room") || localStorage.getItem("amethyst-remote-room") || "";
+  const broker = params.get("broker") || localStorage.getItem("amethyst-remote-broker") || "wss://broker.emqx.io:8084/mqtt";
+  let room = roomInput.value.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40);
+  let ws = null;
+  let ping = null;
+  let retries = 0;
+  let channel = null;
+  let mqttReady = false;
+
+  const statusEl = $("status");
+  const setStatus = (text, live) => {
+    statusEl.querySelector("span").textContent = text;
+    statusEl.classList.toggle("live", !!live);
+  };
+  const toast = (text) => {
+    const el = $("toast");
+    el.textContent = text;
+    el.style.opacity = "1";
+    el.style.transform = "translate(-50%,0)";
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transform = "translate(-50%,8px)";
+    }, 1600);
+  };
+
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const mqttString = (s) => {
+    const bytes = enc.encode(s);
+    const out = new Uint8Array(2 + bytes.length);
+    out[0] = (bytes.length >> 8) & 255;
+    out[1] = bytes.length & 255;
+    out.set(bytes, 2);
+    return out;
+  };
+  const packet = (header, parts) => {
+    let length = 0;
+    parts.forEach((p) => { length += p.length; });
+    const rem = [];
+    let n = length;
+    do {
+      let d = n % 128;
+      n = Math.floor(n / 128);
+      if (n > 0) d |= 128;
+      rem.push(d);
+    } while (n > 0);
+    const out = new Uint8Array(1 + rem.length + length);
+    out[0] = header;
+    out.set(rem, 1);
+    let at = 1 + rem.length;
+    parts.forEach((p) => { out.set(p, at); at += p.length; });
+    return out;
+  };
+  const connectPacket = () => packet(0x10, [
+    mqttString("MQTT"),
+    new Uint8Array([4, 0x02, 0, 60]),
+    mqttString("remote-" + Math.random().toString(36).slice(2, 9))
+  ]);
+  const subscribePacket = (topic) => packet(0x82, [new Uint8Array([0, 1]), mqttString(topic), new Uint8Array([0])]);
+  const publishPacket = (topic, payload) => packet(0x30, [mqttString(topic), enc.encode(JSON.stringify(payload))]);
+  const publishCmd = (cmd) => {
+    if (!ws || ws.readyState !== 1 || !mqttReady || !room) { toast("not connected"); return; }
+    ws.send(publishPacket("amethyst/" + room + "/remote", { kind: "command", cmd, t: Date.now() }));
+  };
+
+  const showAnswer = (data) => {
+    $("trainer").textContent = data.trainer || "slide";
+    $("page").textContent = data.total ? "slide " + data.index + " / " + data.total : "live";
+    $("title").textContent = data.title || "Lesson";
+    $("instr").textContent = data.instruction || "live from the device";
+    $("answer").textContent = data.answer || "…";
+    $("note").textContent = data.note || "";
+    $("room-label").textContent = room ? "room " + room : "";
+    const feed = $("feed");
+    const row = document.createElement("div");
+    row.className = "row";
+    const time = new Date(data.t || Date.now());
+    row.innerHTML = "<b>" + String(time.getHours()).padStart(2, "0") + ":" +
+      String(time.getMinutes()).padStart(2, "0") + "</b><span>" +
+      (data.trainer || "slide") + (data.title ? " · " + data.title : "") +
+      "</span><b>" + String(data.answer || "").replace(/[<>&]/g, "") + "</b>";
+    feed.insertBefore(row, feed.firstChild);
+    while (feed.children.length > 14) feed.removeChild(feed.lastChild);
+  };
+
+  const handleFeed = (data) => {
+    if (!data || data.kind !== "slide") return;
+    showAnswer(data);
+    setStatus("live · " + (data.trainer || "slide"), true);
+  };
+
+  const handleMessage = (event) => {
+    try {
+      const buf = new Uint8Array(event.data);
+      if (!buf.length) return;
+      const type = buf[0] >> 4;
+      if (type === 2) {
+        // CONNACK: the broker is ready for SUBSCRIBE and PUBLISH.
+        mqttReady = true;
+        ws.send(subscribePacket("amethyst/" + room + "/feed"));
+        setStatus("live", true);
+        retries = 0;
+        toast("linked to " + room);
+        return;
+      }
+      if (type !== 3) return;
+      let i = 1;
+      let mult = 1;
+      let len = 0;
+      let digit;
+      do {
+        digit = buf[i++];
+        len += (digit & 127) * mult;
+        mult *= 128;
+      } while (digit & 128);
+      const topicLen = (buf[i] << 8) | buf[i + 1];
+      i += 2;
+      const topic = dec.decode(buf.slice(i, i + topicLen));
+      i += topicLen;
+      if (i >= buf.length) return;
+      const payload = JSON.parse(dec.decode(buf.slice(i)));
+      if (topic === "amethyst/" + room + "/feed") handleFeed(payload);
+    } catch (e) {}
+  };
+
+  const disconnect = () => {
+    if (ping) clearInterval(ping);
+    ping = null;
+    mqttReady = false;
+    if (ws) {
+      try { ws.close(); } catch (e) {}
+      ws = null;
+    }
+    setStatus("offline", false);
+  };
+
+  const connect = () => {
+    if (!room) { toast("enter a room"); return; }
+    localStorage.setItem("amethyst-remote-room", room);
+    localStorage.setItem("amethyst-remote-broker", broker);
+    disconnect();
+    setStatus("connecting…", false);
+    try {
+      ws = new WebSocket(broker, ["mqtt"]);
+    } catch (e) {
+      setStatus("bad broker", false);
+      return;
+    }
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => {
+      mqttReady = false;
+      ws.send(connectPacket());
+      setStatus("linking…", false);
+    };
+    ws.onmessage = handleMessage;
+    ws.onclose = () => {
+      ws = null;
+      mqttReady = false;
+      setStatus("lost", false);
+      if (retries < 6) {
+        retries++;
+        setTimeout(() => { if (!ws && room) connect(); }, 1200 * retries);
+      }
+    };
+    ws.onerror = () => setStatus("error", false);
+    if (ping) clearInterval(ping);
+    ping = setInterval(() => {
+      if (ws && ws.readyState === 1) {
+        try { ws.send(new Uint8Array([0xc0, 0])); } catch (e) {}
+      }
+    }, 45000);
+    if (channel) { try { channel.close(); } catch (e) {} }
+    try {
+      channel = new BroadcastChannel("amethyst-" + room);
+      channel.onmessage = (event) => handleFeed(event.data);
+    } catch (e) {}
+  };
+
+  document.querySelectorAll("[data-cmd]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      publishCmd(btn.getAttribute("data-cmd"));
+      toast(btn.getAttribute("data-cmd") + " sent");
+    });
+  });
+
+  $("join").addEventListener("click", () => {
+    room = roomInput.value.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40) || "room";
+    roomInput.value = room;
+    const url = new URL(location.href);
+    url.searchParams.set("room", room);
+    history.replaceState(null, "", url);
+    connect();
+  });
+
+  if (room) {
+    $("room-label").textContent = "room " + room;
+    connect();
+  } else {
+    setStatus("set a room", false);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && room && (!ws || ws.readyState > 1)) connect();
+  });
+})();
+</script>
+</body>
+</html>

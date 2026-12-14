@@ -1,130 +1,268 @@
-# Anton Cheat
+# Amethyst for ANTON
 
-An unsigned iOS wrapper for [ANTON](https://anton.app) that keeps the real app
-and injects a floating control panel on top of it. Everything runs on-device:
-no proxy, no certificate, no server, no modified ANTON build.
+An unsigned iOS wrapper, a browser extension, a userscript and a static web
+player for [ANTON](https://anton.app). One self-contained injector reads the live
+level player, shows the answer for the current slide, rings the correct targets,
+types what needs typing, and can run a lesson end to end.
 
-ANTON ships every exercise with its answer key inside the lesson JSON (`++`
-marks a correct token, gaps use `<gap>` or `((...))`), and the live level player
-keeps the current slide on `app.currentPage.levelPlayer`. The injector reads
-those live objects, shows the answer for the slide on screen, can press the
-correct choices, finish a level, and hook the shared game score log.
+Everything is local: **no proxy, no certificate, no server, no modified ANTON
+build.** The optional ghost link is the only network feature and it is off by
+default.
 
-**Version:** 2.0.1 (build 4) · **Display name:** anton
+**Version:** 3.0.0 · **Codename:** amethyst · **Injector:** ~205 KB
+
+**Web:** https://ropro15.github.io/anton-cheat/ · **IPA:** [latest release](https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa)
+
+---
+
+## What's new in v3
+
+| Area | v3 |
+| --- | --- |
+| Panel | Rebuilt from scratch: sidebar rail, glass shell, custom switches, segmented controls, six themes, eight accents, gem bubble, drag + resize-safe layout, search that filters every control. |
+| Auto mode | Fixed. A real state machine now reads each slide, executes the extracted steps, retries dead clicks, presses check, advances, and falls back to the app's own solution. |
+| Auto solve | New separate mode: same chain, always ends with the solution button if the DOM is unreadable. |
+| Highlight | Rebuilt overlay: every tap target, drag pair, picture index and on-screen key chip is ringed. Numbered order, pulse, distractor fade. Works on multiple-choice, gaps, word builder, typing and drag tasks. |
+| Browser | Static player at `web/`, Chrome/Edge extension, userscript and bookmarklet — no PC required after setup. |
+| Ghost link | Device → phone remote over MQTT-over-WebSocket, zero dependencies. Remote shows the answer huge and can solve, check, type, advance, toggle highlight or ghost. |
+| Stream proof | UIKit `isCaptured` + mirrored-screen detection, background scrim, app-switcher privacy, capture heuristics for the browser. Triple-tap restores. |
+| Visuals | Page dim, warm tint, contrast pass, progress glow, accent selection, cursor trail, shard confetti, game HUD. |
+| Loot lab | Local coin/gem/credit rewrite and cosmetic unlock scanning. |
+| Games | Multiplier, floor, exact value, zero-display, infinite tries, time scale, sound toggle, retry, score log. |
+
+---
 
 ## Install
 
-The IPA is unsigned. Sideload with AltStore, Sideloadly, or TrollStore. ANTON
-still requires an account for lessons; log in inside the wrapper.
+### iOS wrapper (full feature set)
+
+The IPA is unsigned. Sideload with AltStore, Sideloadly or TrollStore. ANTON
+still needs an account for lessons; log in inside the wrapper.
+
+```
+Releases → AntonCheat-ios.ipa
+```
+
+Direct: <https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa>
+
+The injector runs at `documentStart` and re-runs after navigation. It is
+idempotent.
+
+### Chrome / Edge extension
+
+1. Download the repo.
+2. `chrome://extensions` → developer mode → **Load unpacked**.
+3. Pick the `extension/` folder.
+
+The content script matches `anton.app` and every subdomain, runs in the main
+world at `document_start`.
+
+### Userscript (Safari, Firefox, Kiwi, desktop)
+
+Install `dist/amethyst.user.js` in Userscripts (iOS), Stay, Tampermonkey or
+Violentmonkey. Matches `https://anton.app/*`.
+
+### Browser / GitHub Pages
+
+The static site deploys from `web/` through `.github/workflows/pages.yml`.
+Open the Pages URL on any device:
+
+- `index.html` — landing
+- `play.html` — ANTON frame + injection paths + bookmarklet
+- `remote.html` — ghost-link receiver
+- `demo.html` — fake lesson, real panel
+
+A page cannot inject into `anton.app` across origins. The player is a launcher;
+injection happens through the wrapper, extension or userscript on the device.
+
+---
 
 ## Panel
 
-Five tabs, 100+ controls, all stored locally.
+Five rails plus a lesson page. Every control is stored in `localStorage`.
 
-| Tab | What is there |
-| --- | --- |
-| **LESSON** | Live trainer, instruction, answer, auto tap, auto advance, auto solve, win level, slow complete, copy/speak answer, answers sheet, history, tap delay, retries, advance delay, hide wrong, highlight correct, answer glow, large answer, privacy blur |
-| **GAMES** | Score multiplier, exact score, score floor, zero score, inject score, game HUD, infinite tries, auto retry, game speed, game sound, pause, resume, retry scene, score log, catalogue |
-| **TOOLS** | Bulk finish and slow finish, all answers, copy all, history, URL/level copy, state dump, debug log, confetti/beep/haptic tests, reload injector |
-| **STYLE** | Six themes, eight accents, opacity, width, radius, font size, bubble size, blur, shadows, dim, warm, contrast, reduce transparency, compact panel, rainbow border, animations, clock, version, footer, stats |
-| **MORE** | Stream proof, hide in background, panic gesture, hide native bar, keep awake, screenshot alert, stream minimal, ghost now / 5s, haptics, UI sounds, update link, reset everything |
+### Lesson
 
-The panel is draggable, collapsible, remembers position, and re-injects after
-navigation.
+- Live trainer, slide number, instruction and answer.
+- Solve / Copy / Type / Check / Next / Finish.
+- Pilot strip with live step counter.
+- Extracted step plan (tap, type, drag, continue, dots).
+- Progress bar and session stats.
+- Autopilot, highlight, answer-view controls.
 
-## Lessons
+### Games
 
-- Answer extraction covers buttons, multiple choice, gaps, gap multi, tables,
-  lists, drag match, drag sort, drag order, drag group, word builder, word
-  slice, line combine, find sequence, select from 100, find any, image buttons,
-  spelling, picture pickers, and other trainer types.
-- **Auto Tap** presses the exact correct option (all correct options when there
-  are several) with configurable delay and retries.
-- **Auto Advance** presses the slide's own `checkButton` / `continueButton`,
-  with DOM fallbacks.
-- **Auto Solve** combines both, and falls back to a trainer's solve button for
-  drag-style tasks (grants grey progress, not green).
-- **Win Level** initialises a clean progress bar, turns every element green,
-  and calls the level player's own `finish()` path.
-- **Slow Complete** has two modes: fill the progress bar one step at a time, or
-  realistically step through the slides with `playNextSlide()` at a
-  configurable number of seconds per task. Default is realistic, 1.0s.
-- Drag-and-drop trainers remain manual; the panel shows the order or pairs.
+- Detected game, highscore type, tries, last submitted value.
+- Multiplier, floor, exact value, forced exact, zero-display, infinite tries.
+- Time scale, sound toggle, auto retry, floating HUD.
+- Recent score log (inject + submit).
 
-## Games
+### Tools
 
-Game hooks sit on the surface every ANTON game shares: the global
-`window.log.log` call for `finishGame*` score events, plus the pixi object
-(`pixiApp`, `sceneManager`, `topBar`, `ticker`, `gameTimeScale`). This covers
-pixi arcade games and DOM-based games such as Echo Master.
+- Every action in one grid.
+- Slow complete (realistic slide pace or direct).
+- Slide inspector: writes trainer params, atoms, DOM options to the panel and
+  copies the full JSON.
 
-- **Score Multiplier** scales the submitted score. Points and float multiply,
-  percentage is capped at 100, time/ascending divides (lower is better).
-- **Exact Score** overrides the submitted value; **Score Floor** sets a minimum.
-- **Zero Score** (or the `ZERO` footer button) forces every score display to 0:
-  the top bar, the result popup, your highscore row and the highscore table.
-  It is display-only and local to the device; the score actually submitted and
-  the server copy stay unchanged. Toggle it off to see live values again.
-- **Inject Score Now** submits through the game's own path (pixi highscore or
-  the global log).
-- **Infinite Tries** pushes tries to 99 in the top bar and pixi app.
-- **Auto Retry**, **pause**, **resume**, **retry scene**, **game speed**
-  (0.25x–3x), **game sound**, and a live score log.
-- 32 game pages are covered by the shared score path. Super Anton has
-  high scores disabled by ANTON itself.
+### Style
+
+- Six themes: void, carbon, abyss, sakura, terminal, chalk.
+- Eight accents, opacity, width, radius, font size, density.
+- Animations, blur, shadow, scanlines, rainbow edge.
+- Bubble style/opacity/size/label.
+- Page dim, warm tint, contrast, progress glow, accent selection, cursor trail,
+  confetti.
+
+### Loot
+
+- Scan `localStorage` and `window.app` for numeric coin-like fields.
+- Rewrite them to a chosen value.
+- Flip cosmetic `owned` / `unlocked` / `locked` flags.
+- Everything is local page state.
+
+### More
+
+- Stream proof, stealth on capture, hide in background, panic gesture,
+  hide native bar, wake lock, screenshot alert, silent answer.
+- Ghost link: room, broker, copy remote link, reconnect.
+- Native bridge state and diagnostics.
+- Config/history copy, local data wipe.
+- Gesture reference.
+
+---
 
 ## Stream proof
 
-`streamProof` is on by default. The native layer watches
-`UIScreen.capturedDidChangeNotification` and `UIScreen.main.isCaptured`; the JS
-layer also watches capture, screenshot, and background events through the
-native bridge. While the screen is being captured:
+The wrapper observes `UIScreen.capturedDidChangeNotification` and forwards
+`{type:'capture',captured:bool}` to the page. The panel sets
+`html.amethyst-captured` and removes every layer before the next frame.
 
-- the cheat panel is hidden,
-- the native **anton** toolbar and status bar are hidden,
-- the web content stays full-screen and usable.
+- Apple Classroom student view reports as a captured screen on the device, so
+  the panel disappears while a session is live and returns when it ends.
+- QuickTime, AirPlay and ReplayKit use the same signal.
+- `isCaptured` plus `mirroredScreen` are both checked.
+- On background the page hides and a native material scrim covers the app
+  switcher snapshot.
+- Triple-tap anywhere or double-tap the bubble restores a ghosted panel.
+- Browser heuristics use `enumerateDevices` labels; they are best-effort only.
 
-Because the panel hides during capture, you cannot see the controls in a
-recording either. Use a second device or stop the recording to operate it.
-**Ghost Now** hides everything until a triple-tap; the floating bubble also
-hides on long-press. Triple-tap anywhere to restore.
+There is no public API that names “Classroom” specifically. The capture flag is
+the documented signal, and it is the one wired here. If a school uses a
+different screen-viewing topology that never sets `isCaptured`, no client-side
+app can detect it.
 
-Stream proof relies on iOS reporting capture state. Test it on the target
-device with the recording method you plan to use, since some capture paths
-(and some sideloading setups) report differently.
+---
 
-## Gestures
+## Auto mode
 
-- Drag the header to move the panel.
-- Tap `-` to collapse; tap the bubble to reopen.
-- Long-press the bubble to vanish.
-- Triple-tap anywhere to restore after Ghost.
-- Double-tap the small orb to hide.
+One state machine, three modes:
+
+1. `autoPilot` — answer, check, advance, next slide.
+2. `autoSolve` — same, but always tries the app solution button at the end.
+3. `autoTap` / `autoAdvance` — split halves.
+
+Each slide is analyzed once (`analyzeSlide`) into a step list. Steps are
+executed with retries (`pilotMaxTries`), matched against visible options by
+exact text, prefix, containment, then fuzzy score. If no option matches a
+`tapOrType` step, the injector types the label or presses the on-screen key
+chips. The state machine only advances when `currentSlide` changes, so a slow
+DOM never causes double taps.
+
+Fallbacks: `solutionButton` (default on), `pilotForceSkip` (off), marathon mode
+for the finish screen.
+
+---
+
+## Highlight
+
+The overlay is a fixed layer inside the shadow root. It re-measures every
+150–450 ms and on scroll.
+
+- Multiple choice and buttons: rings every correct option in order.
+- Gaps and word builder: rings chip targets, then falls back to marking key
+  chips when typing is required.
+- Typed screens: rings the input field and each keyboard key in the order they
+  should be pressed.
+- Picture tasks: rings the correct image index.
+- Drag tasks: rings both ends of each pair.
+- `hideWrong` fades every non-answer option.
+- `answerBeacon` adds floating labels above the first three targets.
+
+---
+
+## Ghost link (remote)
+
+1. Device running ANTON: **More → Ghost link → Room** set to a private key,
+   toggle **Ghost link** on.
+2. Other phone: open the Pages `remote.html`, enter the same room.
+3. The device publishes each slide to `amethyst/<room>/feed`; the remote listens
+   and publishes commands to `amethyst/<room>/remote`.
+
+Defaults to `wss://broker.emqx.io:8084/mqtt`. Any MQTT-over-WebSocket broker
+works. Rooms are unauthenticated topics — pick something unguessable. The same
+data is mirrored through `BroadcastChannel` for same-browser demos.
+
+Commands: solve, check, type, next, highlight, ghost, slow.
+
+---
 
 ## Build
 
-The IPA is built by GitHub Actions, unsigned:
-
-- push to `main` → `ios` workflow → artifact `AntonCheat-ios`
-- push a `v*` tag → `release` workflow → IPA attached to the release and copied
-  to `dist/AntonCheat-ios.ipa`
-
-Local project generation:
-
 ```bash
-cd ios
-xcodegen generate
-xcodebuild -project AntonCheat.xcodeproj -scheme AntonCheat \
-  -configuration Release -sdk iphoneos \
-  -destination 'generic/platform=iOS' \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
+npm install
+node tools/build.mjs      # stitch src/ → iOS, web, extension, userscript, bookmarklet
+node tools/test.mjs       # jsdom harness: extraction, options, solve, UI tabs
 ```
+
+`src/` is the source of truth:
+
+| Module | Role |
+| --- | --- |
+| `00-header.js` | version, defaults, state, themes, icons |
+| `10-utils.js` | storage, DOM, text, similarity, colour, toast, confetti |
+| `20-analysis.js` | answer-key extraction and step planning per trainer |
+| `30-pilot.js` | player handles, option matching, actions, autopilot, slow fill, highlight |
+| `40-live.js` | tick loop, hero rendering, progress, stats, beacons |
+| `50-games.js` | game detection, score injection, zero-display, loot |
+| `60-stream.js` | native bridge, capture visibility, ghost link MQTT |
+| `70-css.js` | shadow-root stylesheet |
+| `80-ui.js` | shell, rail, controls, all six tabs |
+| `90-effects.js` | page CSS, tint, cursor trail, progress glow |
+| `95-boot.js` | init, intervals, native handshake, debug API |
+
+The build refuses to emit a bundle that does not parse. The harness asserts
+trainer extraction (buttons, gap, spelling, word builder, drag group, image
+choice), option discovery, solve clicks, highlight marks and every tab mount.
+
+---
+
+## Trainer coverage
+
+Buttons, multiple choice, gap, gapMulti, table, list, lsg, wordBuilder,
+wordSlice, findSequence, selectFrom100, findAny, imageButtons, imageGrid,
+picturePicker, soundButtons, spelling/type/writing variants, mathFillStripe,
+dragMatch/listMatch/memory, dragGroup, dragSort, dragOrder, dragSpell,
+lineCombine/gravity, findOnImage/findZone/followPath/mirror/path trainers,
+content/read/listen.
+
+Extraction rules:
+
+- `++token` marks a correct token.
+- `<gap>…</gap>` and `(( … ))` mark typed gaps.
+- `correct: true` flags inside option arrays are honored.
+- Drag solutions read `atom.solutions` + `atom.elements`.
+- Dot tasks read `atom.blue` / `atom.count`.
+
+Unknown trainers fall back to correct-flag scanning, then visible option order,
+then the solution button.
+
+---
 
 ## Notes
 
-- Client-side only. No server, proxy, or certificate.
-- The injector runs at `documentStart` and re-runs after `didFinish`; it is
-  idempotent.
-- Settings, stats, history, and the game log live in `localStorage`.
-- Stream proof and native toolbar behavior require the iOS wrapper; the JS
-  panel also runs in a plain browser harness for development.
+- Client-side only; nothing leaves the page except the optional ghost link.
+- The panel is local to the page and survives SPA navigation.
+- Settings, stats, history, game log and position live in `localStorage`.
+- Stream proof and the native bar require the iOS wrapper; browser heuristics
+  are weaker by design.
+- `demo.html` is a fake player built to exercise the panel without an account.

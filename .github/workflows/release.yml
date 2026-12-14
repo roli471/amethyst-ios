@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "release tag, e.g. v1.0.0"
+        description: "release tag, e.g. v3.0.0"
         required: true
-        default: "v1.0.0"
+        default: "v3.0.0"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -23,6 +23,15 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: build injector
+        run: |
+          npm install --no-audit --no-fund
+          node tools/build.mjs
 
       - name: xcode
         run: |
@@ -58,12 +67,45 @@ jobs:
           rm -rf Payload AntonCheat.ipa
           mkdir -p Payload
           cp -R build/AntonCheat.xcarchive/Products/Applications/AntonCheat.app Payload/
+          # Strip the archive's code signature so the IPA is genuinely unsigned.
           rm -rf Payload/AntonCheat.app/_CodeSignature
           find Payload/AntonCheat.app -name "*.mobileprovision" -delete
           zip -qry AntonCheat.ipa Payload
           mkdir -p "$GITHUB_WORKSPACE/dist"
           cp AntonCheat.ipa "$GITHUB_WORKSPACE/dist/AntonCheat-ios.ipa"
           ls -lh "$GITHUB_WORKSPACE/dist/AntonCheat-ios.ipa"
+
+      - name: package web assets
+        run: |
+          zip -qry dist/amethyst-extension.zip extension
+          ls -lh dist
+
+      - name: write release notes
+        run: |
+          cat > RELEASE_NOTES.md <<'EOF'
+          **Amethyst v3.0.0** — the full rebuild for ANTON.
+
+          ### Web
+          - Browser site: https://ropro15.github.io/anton-cheat/
+          - Chrome / Edge extension: download `amethyst-extension.zip`, unzip, load the folder unpacked.
+          - Userscript: `amethyst.user.js` (Userscripts, Stay, Tampermonkey, Violentmonkey).
+          - Bookmarklet: `bookmarklet.txt` (desktop only).
+          - Remote: https://ropro15.github.io/anton-cheat/remote.html
+
+          ### iOS
+          - `AntonCheat-ios.ipa` is unsigned. Sideload with AltStore, Sideloadly or TrollStore.
+          - Five quick taps on the title bar toggles the AMETHYST panel; a single tap opens navigation.
+          - Stream proof hides the panel and native chrome on UIKit capture (Classroom, QuickTime, AirPlay, ReplayKit) and covers the app-switcher snapshot.
+
+          ### Highlights
+          - Rebuilt six-tab panel with rail navigation, themes, accents and a searchable control list.
+          - Real auto mode: analyze, tap, type, drag, check, continue, retry, fall back to the app solution.
+          - Highlight overlay for choices, gaps, word builder, typing keys, pictures and drag pairs.
+          - Score lab, infinite tries, time scale, coin/cosmetic lab, page visuals.
+          - Ghost Link answers over MQTT-over-WebSocket to a second device.
+
+          If you only want the userscript, grab it below — no IPA needed.
+          EOF
 
       - name: publish
         if: startsWith(github.ref, 'refs/tags/')
@@ -73,9 +115,16 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           gh release create "$TAG" \
             dist/AntonCheat-ios.ipa \
+            dist/amethyst.user.js \
+            dist/bookmarklet.txt \
+            dist/amethyst-extension.zip \
             --repo "${{ github.repository }}" \
-            --title "Anton Cheat $TAG" \
-            --notes "Unsigned iOS IPA for ANTON. v2 adds stream proof, the native anton bar, a redesigned panel with 100+ controls, configurable Slow Complete, and shared score hooks for all 32 game pages. Sideload with AltStore / Sideloadly / TrollStore." \
+            --title "Amethyst $TAG for ANTON" \
+            --notes-file RELEASE_NOTES.md \
             --latest \
-            || gh release upload "$TAG" dist/AntonCheat-ios.ipa \
+            || gh release upload "$TAG" \
+                 dist/AntonCheat-ios.ipa \
+                 dist/amethyst.user.js \
+                 dist/bookmarklet.txt \
+                 dist/amethyst-extension.zip \
                  --repo "${{ github.repository }}" --clobber

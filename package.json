@@ -1,0 +1,1 @@
+{"name":"anton-cheat","private":true,"type":"module","scripts":{"build":"node tools/build.mjs","test":"node tools/test.mjs"},"dependencies":{"eslint":"^8.57.1","jsdom":"^24.1.3"}}

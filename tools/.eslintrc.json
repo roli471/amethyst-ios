@@ -1,0 +1,15 @@
+{
+  "env": { "browser": true, "es2022": true },
+  "parserOptions": { "ecmaVersion": 2022, "sourceType": "script" },
+  "rules": {
+    "no-undef": "error",
+    "no-unused-vars": ["warn", { "args": "none", "caughtErrors": "none" }],
+    "no-dupe-keys": "error",
+    "no-dupe-args": "error",
+    "no-unreachable": "error",
+    "no-cond-assign": "error",
+    "no-const-assign": "error",
+    "no-self-assign": "error",
+    "no-func-assign": "error"
+  }
+}

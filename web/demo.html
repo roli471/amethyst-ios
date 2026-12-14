@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Demo — Amethyst for ANTON</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .demo-shell { min-height: 100vh; display: flex; flex-direction: column; background: #f7f4ee; color: #1d1826; }
+  .demo-top {
+    height: 58px; display: flex; align-items: center; gap: 14px; padding: 0 20px;
+    background: #fff; border-bottom: 1px solid #e9e2d8; position: sticky; top: 0; z-index: 5;
+  }
+  .demo-top .brand { font-weight: 750; font-size: 16px; letter-spacing: -.02em; color: #6d4df6; }
+  .demo-top .crumbs { font-size: 12px; color: #8a8298; }
+  .demo-top .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .demo-top .avatar { width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(140deg,#c9b5ff,#6d4df6); }
+  .demo-main { flex: 1; max-width: 860px; width: 100%; margin: 0 auto; padding: 26px 18px 70px; }
+  .demo-progress { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
+  .demo-progress .track { flex: 1; height: 9px; border-radius: 9px; background: #e7e0d5; overflow: hidden; }
+  .demo-progress .fill { height: 100%; width: 12%; background: linear-gradient(90deg,#5be3a8,#3ccf8e); border-radius: 9px; transition: width .3s; }
+  .demo-progress .x { font-size: 12px; color: #8a8298; font-weight: 600; }
+  .exercise-card {
+    background: #fff; border-radius: 18px; padding: 28px 26px 24px;
+    box-shadow: 0 20px 50px -30px rgba(35,25,60,.35), 0 0 0 1px #eee8df;
+    min-height: 330px; display: flex; flex-direction: column;
+  }
+  .ex-kicker { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #a29aad; font-weight: 700; }
+  .ex-title { font-size: 21px; font-weight: 720; letter-spacing: -.02em; margin: 8px 0 0; }
+  .ex-sub { font-size: 13px; color: #8a8298; margin-top: 4px; }
+  .ex-body { margin-top: 22px; flex: 1; }
+  .opts { display: grid; gap: 9px; }
+  .opt {
+    height: 48px; border-radius: 12px; border: 1.5px solid #e7e0d5; background: #fff;
+    font-size: 15px; font-weight: 560; color: #2a2434; cursor: pointer; transition: all .16s;
+    display: flex; align-items: center; padding: 0 16px;
+  }
+  .opt:hover { border-color: #c9b5ff; background: #faf8ff; }
+  .opt:active { transform: scale(.985); }
+  .sentence { font-size: 19px; line-height: 1.8; color: #2a2434; }
+  .sentence .blank { display: inline-block; min-width: 74px; height: 26px; border-bottom: 2px dashed #b8aecd; margin: 0 3px; vertical-align: middle; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+  .chip2 {
+    min-width: 38px; height: 38px; padding: 0 11px; border-radius: 10px;
+    border: 1.5px solid #e7e0d5; background: #fff; font-size: 15px; font-weight: 570; cursor: pointer;
+  }
+  .chip2:hover { border-color: #c9b5ff; background: #faf8ff; }
+  .typed-input {
+    width: 100%; height: 50px; border-radius: 12px; border: 1.5px solid #e7e0d5;
+    padding: 0 16px; font: 16px inherit; color: #2a2434; outline: none;
+  }
+  .typed-input:focus { border-color: #8d6bff; box-shadow: 0 0 0 4px rgba(109,77,246,.12); }
+  .ex-foot { display: flex; align-items: center; gap: 10px; margin-top: 22px; }
+  .ex-foot .spacer { flex: 1; }
+  .btn-anton {
+    height: 44px; padding: 0 22px; border-radius: 11px; border: 0; cursor: pointer;
+    background: #6d4df6; color: #fff; font-size: 14px; font-weight: 650;
+  }
+  .btn-anton:hover { filter: brightness(1.06); }
+  .btn-anton.ghost { background: #f1ecff; color: #6d4df6; }
+  .finish { text-align: center; padding: 30px 10px; }
+  .finish .medal { font-size: 46px; }
+  .finish h2 { margin: 10px 0 4px; font-size: 26px; letter-spacing: -.03em; }
+  .finish p { color: #8a8298; margin: 0; }
+  .demo-note {
+    position: fixed; left: 18px; bottom: 18px; z-index: 4;
+    display: flex; align-items: center; gap: 9px; padding: 9px 13px;
+    border-radius: 11px; background: #fff; border: 1px solid #e7e0d5;
+    box-shadow: 0 14px 30px -18px rgba(35,25,60,.4); font-size: 11.5px; color: #6c6478;
+  }
+  .demo-note b { color: #1d1826; }
+  .demo-note button { border: 0; background: #f1ecff; color: #6d4df6; font-weight: 650; border-radius: 7px; padding: 5px 9px; cursor: pointer; font-size: 11px; }
+  @media (max-width: 600px) {
+    .exercise-card { padding: 20px 16px; }
+    .ex-title { font-size: 18px; }
+    .demo-note { left: 10px; bottom: 10px; right: 10px; }
+  }
+</style>
+</head>
+<body class="demo-shell">
+
+<header class="demo-top">
+  <span class="brand">anton</span>
+  <span class="crumbs">Deutsch · Unit 4 · Alltag</span>
+  <div class="right">
+    <span class="badge" style="border-color:#e7e0d5;color:#8a8298">demo</span>
+    <span class="avatar"></span>
+  </div>
+</header>
+
+<main class="demo-main">
+  <div class="demo-progress">
+    <div class="track"><div class="fill" id="fill"></div></div>
+    <span class="x" id="counter">1 / 4</span>
+  </div>
+  <section class="exercise-card" id="exercise"></section>
+  <div class="demo-note">
+    <b>local demo</b> — fake player, real panel.
+    <button onclick="window.__amethyst && window.__amethyst.open()">Open panel</button>
+    <button onclick="location.href='index.html'">home</button>
+  </div>
+</main>
+
+<script src="amethyst.js"></script>
+<script>
+(() => {
+  "use strict";
+
+  const slides = [
+    {
+      trainer: "buttons",
+      title: "Wähle das richtige Wort",
+      instruction: "Which one means “the pear”?",
+      atom: { b: "der Apfel ++die Birne die Traube" },
+      render(ex) {
+        ex.innerHTML = '<div class="ex-kicker">Wortschatz</div>' +
+          '<div class="ex-title">Wähle das richtige Wort</div>' +
+          '<div class="ex-sub">Welches Wort bedeutet “the pear”?</div>' +
+          '<div class="ex-body"><div class="opts">' +
+          ["der Apfel", "die Birne", "die Traube"].map((t) =>
+            '<button class="opt">' + t + "</button>").join("") +
+          "</div></div>" +
+          '<div class="ex-foot"><span class="badge" style="border-color:#e7e0d5;color:#a29aad">multiple choice</span><span class="spacer"></span><button class="btn-anton">Prüfen</button></div>';
+      }
+    },
+    {
+      trainer: "gap",
+      title: "Ergänze den Satz",
+      instruction: "Fill the gap with the right form of haben.",
+      atom: { b: "Ich (( ++habe )) heute keine Zeit." },
+      render(ex) {
+        ex.innerHTML = '<div class="ex-kicker">Grammatik</div>' +
+          '<div class="ex-title">Ergänze den Satz</div>' +
+          '<div class="ex-sub">haben · Präsens</div>' +
+          '<div class="ex-body"><div class="sentence">Ich <span class="blank"></span> heute keine Zeit.</div>' +
+          '<div class="chips">' + ["habe", "hat", "haben", "habt"].map((t) =>
+            '<button class="chip2">' + t + "</button>").join("") + "</div></div>" +
+          '<div class="ex-foot"><span class="spacer"></span><button class="btn-anton">Prüfen</button></div>';
+      }
+    },
+    {
+      trainer: "wordBuilder",
+      title: "Buchstabiere das Wort",
+      instruction: "Tap the letters in order: school.",
+      atom: { b: "<gap>++S++c++h++u++l++e</gap>" },
+      render(ex) {
+        const letters = ["S", "c", "h", "u", "l", "e", "k", "n"];
+        ex.innerHTML = '<div class="ex-kicker">Rechtschreibung</div>' +
+          '<div class="ex-title">Buchstabiere das Wort</div>' +
+          '<div class="ex-sub">Was ist “school” auf Deutsch?</div>' +
+          '<div class="ex-body"><div class="sentence"><span class="blank" style="min-width:150px"></span></div>' +
+          '<div class="chips">' + letters.map((t) =>
+            '<button class="chip2">' + t + "</button>").join("") + "</div></div>" +
+          '<div class="ex-foot"><span class="spacer"></span><button class="btn-anton">Prüfen</button></div>';
+      }
+    },
+    {
+      trainer: "spelling",
+      title: "Tippe das Wort",
+      instruction: "Type the German word for library.",
+      atom: { word: "Bibliothek" },
+      render(ex) {
+        ex.innerHTML = '<div class="ex-kicker">Schreiben</div>' +
+          '<div class="ex-title">Tippe das Wort</div>' +
+          '<div class="ex-sub">library → ?</div>' +
+          '<div class="ex-body"><input class="typed-input" placeholder="Dein Wort…" autocomplete="off" autocapitalize="off" spellcheck="false"></div>' +
+          '<div class="ex-foot"><span class="spacer"></span><button class="btn-anton">Prüfen</button></div>';
+      }
+    }
+  ];
+
+  const exercise = document.getElementById("exercise");
+  const fill = document.getElementById("fill");
+  const counter = document.getElementById("counter");
+  let index = 0;
+
+  const slide = () => slides[index];
+
+  const paint = () => {
+    const s = slide();
+    if (!s) {
+      exercise.innerHTML = '<div class="finish"><div class="medal">✦</div>' +
+        "<h2>Lektion fertig</h2><p>4 von 4 Aufgaben · demo</p></div>";
+      fill.style.width = "100%";
+      counter.textContent = "4 / 4";
+      return;
+    }
+    s.render(exercise);
+    fill.style.width = Math.round(((index + 1) / slides.length) * 100) + "%";
+    counter.textContent = (index + 1) + " / " + slides.length;
+    if (lp) lp.currentSlide = s;
+  };
+
+  const lp = {
+    lessonPageUid: "demo-4",
+    currentSlideIndex: 0,
+    currentSlide: null,
+    isFinished: false,
+    slides,
+    progressBar: {
+      green: 1,
+      getStats() {
+        return { totalGreen: Math.min(index + 1, slides.length), totalRed: 0, totalProgressElements: slides.length };
+      },
+      showGreen() { this.green++; }
+    },
+    playNextSlide() {
+      if (index >= slides.length) { this.isFinished = true; paint(); return; }
+      index++;
+      this.currentSlideIndex = index;
+      if (index >= slides.length) this.isFinished = true;
+      paint();
+    },
+    finish() { this.isFinished = true; index = slides.length; paint(); }
+  };
+
+  window.app = { currentPage: { levelPlayer: lp } };
+  window.log = { log() {} };
+
+  slides.forEach((s) => { s.div = exercise; });
+  lp.currentSlide = slides[0];
+  paint();
+
+  window.demoGo = (n) => {
+    index = Math.max(0, Math.min(slides.length, Number(n) || 0));
+    lp.isFinished = index >= slides.length;
+    lp.currentSlideIndex = index;
+    paint();
+  };
+
+  /* the app's own check/continue buttons just advance the demo */
+  exercise.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target.classList.contains("btn-anton") && /Prüfen/.test(target.textContent)) {
+      target.textContent = "Weiter →";
+      target.classList.add("ghost");
+      return;
+    }
+    if (target.classList.contains("btn-anton")) lp.playNextSlide();
+  });
+
+  /* per-slide div pointer stays valid because the card is never replaced */
+  const tick = setInterval(() => {
+    if (!slides[index]) { clearInterval(tick); return; }
+    slides[index].div = exercise;
+    lp.currentSlide = slides[index];
+  }, 800);
+})();
+</script>
+</body>
+</html>

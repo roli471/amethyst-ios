@@ -6,5 +6,7 @@ ios/build/
 ios/*.xcodeproj
 ios/*.xcworkspace
 ios/AntonCheat/Info.plist
-dist/*.ipa
+dist/*
 !dist/.gitkeep
+
+node_modules/

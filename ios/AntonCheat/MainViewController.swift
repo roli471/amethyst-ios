@@ -3,6 +3,12 @@ import WebKit
 
 /// A thin, long-lived WKWebView around anton.app. The cheat panel is injected
 /// before the app's own scripts so it can read the live level player objects.
+///
+/// Stream proof: UIKit tells us when the screen is captured (`isCaptured`,
+/// including Apple Classroom and QuickTime/AirPlay on the student device) and
+/// when the app leaves the foreground. Both events are forwarded to the page,
+/// which blanks itself before a frame is composited, and the native chrome
+/// hides too. A privacy scrim covers the app switcher snapshot.
 final class MainViewController: UIViewController {
 
     private let webView: WKWebView
@@ -13,11 +19,18 @@ final class MainViewController: UIViewController {
     private let homeButton = UIButton(type: .system)
     private let titleButton = UIButton(type: .system)
 
-    private var toolbar: UIView!
+    private var toolbar: UIVisualEffectView!
     private var toolbarHeight: NSLayoutConstraint!
+    private var privacyScrim: UIVisualEffectView!
     private var streamProof = true
     private var hideBarRequested = false
     private var statusBarHidden = false
+
+    /// The title is the hidden panel switch: five quick taps toggle the cheat
+    /// panel, a single tap still opens the small navigation sheet. The sheet is
+    /// deferred briefly so a five-tap burst never presents it mid-sequence.
+    private var titleTapTimes: [Date] = []
+    private var titleMenuWork: DispatchWorkItem?
 
     private static let homeURL = URL(string: "https://anton.app/")!
 
@@ -27,6 +40,7 @@ final class MainViewController: UIViewController {
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.defaultWebpagePreferences.preferredContentMode = .mobile
+        configuration.websiteDataStore = .default()
 
         if let source = Self.loadInjection() {
             let script = WKUserScript(
@@ -61,32 +75,33 @@ final class MainViewController: UIViewController {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
-        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.scrollView.contentInsetAdjustmentBehavior = .automatic
         webView.isOpaque = false
         webView.backgroundColor = .systemBackground
 
         let bar = makeToolbar()
         toolbar = bar
-        view.addSubview(bar)
         view.addSubview(webView)
+        view.addSubview(bar)
         view.addSubview(progress)
+        view.addSubview(makeScrim())
 
         [bar, webView, progress].forEach { $0.translatesAutoresizingMaskIntoConstraints = false }
 
-        toolbarHeight = bar.heightAnchor.constraint(equalToConstant: 44)
         let guide = view.safeAreaLayoutGuide
+        toolbarHeight = bar.heightAnchor.constraint(equalToConstant: 42)
         NSLayoutConstraint.activate([
-            bar.topAnchor.constraint(equalTo: guide.topAnchor),
-            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            toolbarHeight,
-
-            webView.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            webView.topAnchor.constraint(equalTo: view.topAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
 
-            progress.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            bar.topAnchor.constraint(equalTo: guide.topAnchor, constant: 6),
+            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
+            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
+            toolbarHeight,
+
+            progress.topAnchor.constraint(equalTo: view.topAnchor),
             progress.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             progress.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             progress.heightAnchor.constraint(equalToConstant: 2)
@@ -100,6 +115,7 @@ final class MainViewController: UIViewController {
     }
 
     deinit {
+        titleMenuWork?.cancel()
         webView.removeObserver(self, forKeyPath: #keyPath(WKWebView.estimatedProgress))
         webView.stopLoading()
         webView.navigationDelegate = nil
@@ -109,32 +125,32 @@ final class MainViewController: UIViewController {
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
-    override var prefersStatusBarHidden: Bool {
-        statusBarHidden
-    }
+    override var prefersStatusBarHidden: Bool { statusBarHidden }
 
-    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation {
-        .fade
-    }
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
 
     // MARK: - UI
 
-    private func makeToolbar() -> UIView {
-        let bar = UIView()
-        bar.backgroundColor = .secondarySystemBackground
+    private func makeToolbar() -> UIVisualEffectView {
+        let blur = UIBlurEffect(style: .systemThinMaterial)
+        let bar = UIVisualEffectView(effect: blur)
+        bar.layer.cornerRadius = 13
+        bar.layer.cornerCurve = .continuous
+        bar.clipsToBounds = true
+        bar.layer.borderWidth = 0.5
+        bar.layer.borderColor = UIColor.separator.withAlphaComponent(0.55).cgColor
 
-        [backButton, forwardButton, homeButton].forEach { button in
+        [backButton, forwardButton, homeButton, reloadButton].forEach { button in
             button.tintColor = .label
             button.setPreferredSymbolConfiguration(
-                UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold), forImageIn: .normal)
+                UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold), forImageIn: .normal)
         }
         backButton.setImage(UIImage(systemName: "chevron.backward"), for: .normal)
         forwardButton.setImage(UIImage(systemName: "chevron.forward"), for: .normal)
         homeButton.setImage(UIImage(systemName: "house"), for: .normal)
         reloadButton.setImage(UIImage(systemName: "arrow.clockwise"), for: .normal)
-        reloadButton.tintColor = .label
         reloadButton.setPreferredSymbolConfiguration(
-            UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold), forImageIn: .normal)
+            UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold), forImageIn: .normal)
 
         backButton.addTarget(self, action: #selector(goBack), for: .touchUpInside)
         forwardButton.addTarget(self, action: #selector(goForward), for: .touchUpInside)
@@ -143,8 +159,8 @@ final class MainViewController: UIViewController {
 
         titleButton.setTitle("anton", for: .normal)
         titleButton.setTitleColor(.label, for: .normal)
-        titleButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .black)
-        titleButton.addTarget(self, action: #selector(showMenu), for: .touchUpInside)
+        titleButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .heavy)
+        titleButton.addTarget(self, action: #selector(titleTapped), for: .touchUpInside)
         titleButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let stack = UIStackView(arrangedSubviews: [
@@ -152,15 +168,29 @@ final class MainViewController: UIViewController {
         ])
         stack.axis = .horizontal
         stack.alignment = .center
-        stack.spacing = 14
+        stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
-        bar.addSubview(stack)
+        bar.contentView.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -16),
-            stack.centerYAnchor.constraint(equalTo: bar.centerYAnchor)
+            stack.leadingAnchor.constraint(equalTo: bar.contentView.leadingAnchor, constant: 14),
+            stack.trailingAnchor.constraint(equalTo: bar.contentView.trailingAnchor, constant: -14),
+            stack.centerYAnchor.constraint(equalTo: bar.contentView.centerYAnchor),
+            backButton.widthAnchor.constraint(equalToConstant: 26),
+            forwardButton.widthAnchor.constraint(equalToConstant: 26),
+            homeButton.widthAnchor.constraint(equalToConstant: 26),
+            reloadButton.widthAnchor.constraint(equalToConstant: 26)
         ])
         return bar
+    }
+
+    private func makeScrim() -> UIVisualEffectView {
+        let scrim = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+        scrim.frame = view.bounds
+        scrim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scrim.isHidden = true
+        scrim.alpha = 0
+        privacyScrim = scrim
+        return scrim
     }
 
     private static func loadInjection() -> String? {
@@ -185,6 +215,15 @@ final class MainViewController: UIViewController {
                            name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
+    /// True when another device or service can see this screen. Classroom,
+    /// QuickTime, AirPlay and ReplayKit all report through `isCaptured`;
+    /// mirrored sessions are added as a second signal.
+    private var screenIsCaptured: Bool {
+        if UIScreen.main.isCaptured { return true }
+        if UIScreen.main.mirroredScreen != nil { return true }
+        return false
+    }
+
     @objc private func captureChanged() {
         pushCaptureState()
         updateBarVisibility(animated: true)
@@ -195,27 +234,43 @@ final class MainViewController: UIViewController {
     }
 
     @objc private func appBackgrounded() {
+        showScrim()
         sendToJS("window.__antonNative && window.__antonNative({type:'background',hidden:true})")
     }
 
     @objc private func appForegrounded() {
+        hideScrim()
         sendToJS("window.__antonNative && window.__antonNative({type:'background',hidden:false})")
         pushCaptureState()
     }
 
+    private func showScrim() {
+        privacyScrim.isHidden = false
+        privacyScrim.alpha = 0
+        UIView.animate(withDuration: 0.12) { self.privacyScrim.alpha = 1 }
+    }
+
+    private func hideScrim() {
+        UIView.animate(withDuration: 0.18, animations: {
+            self.privacyScrim.alpha = 0
+        }, completion: { _ in
+            self.privacyScrim.isHidden = true
+        })
+    }
+
     private func pushCaptureState() {
-        let captured = UIScreen.main.isCaptured
+        let captured = screenIsCaptured
         sendToJS("window.__antonNative && window.__antonNative({type:'capture',captured:\(captured)})")
     }
 
     private func updateBarVisibility(animated: Bool) {
-        let hidden = hideBarRequested || (streamProof && UIScreen.main.isCaptured)
+        let hidden = hideBarRequested || (streamProof && screenIsCaptured)
         let apply = {
             self.toolbar.isHidden = hidden
             self.progress.isHidden = hidden || self.webView.estimatedProgress >= 1
-            self.toolbarHeight.constant = hidden ? 0 : 44
+            self.toolbarHeight.constant = hidden ? 0 : 42
+            self.toolbar.alpha = hidden ? 0 : 1
             self.statusBarHidden = hidden
-            self.view.layoutIfNeeded()
             self.setNeedsStatusBarAppearanceUpdate()
         }
         if animated {
@@ -232,19 +287,24 @@ final class MainViewController: UIViewController {
         switch type {
         case "haptic":
             haptic(style: message["style"] as? String ?? "light")
-        case "chrome":
+        case "chrome", "setMode":
             if let proof = message["streamProof"] as? Bool { streamProof = proof }
             if let hide = message["hideBar"] as? Bool { hideBarRequested = hide }
+            if let hidden = message["hidden"] as? Bool, message["stealth"] != nil {
+                hideBarRequested = hidden
+            }
             updateBarVisibility(animated: true)
         case "wake":
             UIApplication.shared.isIdleTimerDisabled = message["on"] as? Bool ?? false
+        case "probe":
+            pushCaptureState()
+            sendToJS("window.__antonNative && window.__antonNative({type:'background',hidden:\(!isViewLoaded || view.window == nil)})")
         default:
             break
         }
     }
 
     private func haptic(style: String) {
-        let generator: UIImpactFeedbackGenerator
         switch style {
         case "success":
             UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -252,12 +312,14 @@ final class MainViewController: UIViewController {
         case "warning":
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
             return
-        case "heavy":
-            generator = UIImpactFeedbackGenerator(style: .heavy)
-        case "medium":
-            generator = UIImpactFeedbackGenerator(style: .medium)
         default:
-            generator = UIImpactFeedbackGenerator(style: .light)
+            break
+        }
+        let generator: UIImpactFeedbackGenerator
+        switch style {
+        case "heavy": generator = UIImpactFeedbackGenerator(style: .heavy)
+        case "medium": generator = UIImpactFeedbackGenerator(style: .medium)
+        default: generator = UIImpactFeedbackGenerator(style: .light)
         }
         generator.prepare()
         generator.impactOccurred()
@@ -291,6 +353,28 @@ final class MainViewController: UIViewController {
         if webView.url == nil { loadHome() } else { webView.reload() }
     }
 
+    @objc private func titleTapped() {
+        let now = Date()
+        titleTapTimes = titleTapTimes.filter { now.timeIntervalSince($0) < 1.4 }
+        titleTapTimes.append(now)
+        titleMenuWork?.cancel()
+
+        if titleTapTimes.count >= 5 {
+            titleTapTimes.removeAll()
+            sendToJS("window.__amethyst && window.__amethyst.toggle()")
+            haptic(style: "medium")
+            return
+        }
+
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.titleTapTimes.removeAll()
+            self.showMenu()
+        }
+        titleMenuWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
+    }
+
     @objc private func showMenu() {
         let sheet = UIAlertController(title: "anton", message: nil, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: "Reload", style: .default) { [weak self] _ in self?.reload() })
@@ -306,8 +390,8 @@ final class MainViewController: UIViewController {
     private func updateButtons() {
         backButton.isEnabled = webView.canGoBack
         forwardButton.isEnabled = webView.canGoForward
-        backButton.alpha = webView.canGoBack ? 1 : 0.3
-        forwardButton.alpha = webView.canGoForward ? 1 : 0.3
+        backButton.alpha = webView.canGoBack ? 1 : 0.28
+        forwardButton.alpha = webView.canGoForward ? 1 : 0.28
     }
 
     override func observeValue(
@@ -375,7 +459,8 @@ extension MainViewController: WKNavigationDelegate {
 
     private func injectIfNeeded() {
         // The user script already ran at document start. This is a belt-and-braces
-        // re-injection for WebKit's back/forward cache restores.
+        // re-injection for WebKit's back/forward cache restores; the injector is
+        // idempotent and returns early if it is already mounted.
         guard let source = Self.loadInjection() else { return }
         webView.evaluateJavaScript(source, completionHandler: nil)
     }
@@ -476,4 +561,3 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
         delegate?.handle(message: body)
     }
 }
-
