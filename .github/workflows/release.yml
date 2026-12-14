@@ -136,6 +136,10 @@ jobs:
           **Amethyst v3.2.5** — Shortcuts fixes: the injector reports ready, retries its own mount, and ships a probe. Plus the Apple tutorial, the no-extension browser version and the Safari extension.
 
           ### Fixes in 3.2.5
+          - iPhone/iPad without an IPA: the Userscripts app route is now the
+            recommended install on the Apple guide — one free App Store app plus
+            `amethyst-userscripts.zip` (folder-ready .user.js). It injects at
+            document start and reloads on every anton.app page, no Share Sheet.
           - Shortcuts "Run JavaScript on Webpage": the injector now calls
             `completion("amethyst 3.2.5 ready")`, so "Show Result" prints a
             result instead of staying silent. Boot errors paint a yellow bar
@@ -232,7 +236,7 @@ jobs:
           - Apple tutorial: https://ropro15.github.io/anton-cheat/apple.html — Shortcuts and bookmark walkthrough, plus the 1 KB probe.
           - Chrome / Edge extension: download `amethyst-extension.zip`, unzip, load the folder unpacked.
           - Safari: `AmethystSafari-mac.app.zip` (unsigned app) or `AmethystSafari-ios.ipa`; enable in Safari > Settings > Extensions. Raw bundle: `amethyst-safari.zip`.
-          - Userscript: `amethyst.user.js` (Userscripts, Stay, Tampermonkey, Violentmonkey).
+          - Userscript: `amethyst.user.js` (Userscripts, Stay, Tampermonkey, Violentmonkey). iOS folder zip: `amethyst-userscripts.zip`.
           - Bookmarklet: `bookmarklet.txt` (desktop only).
           - Remote: https://ropro15.github.io/anton-cheat/remote.html
 
@@ -253,6 +257,7 @@ jobs:
           gh release create "$TAG" \
             dist/AntonCheat-ios.ipa \
             dist/amethyst.user.js \
+            dist/amethyst-userscripts.zip \
             dist/bookmarklet.txt \
             dist/amethyst-extension.zip \
             dist/amethyst-safari.zip \
@@ -265,6 +270,7 @@ jobs:
             || gh release upload "$TAG" \
                  dist/AntonCheat-ios.ipa \
                  dist/amethyst.user.js \
+                 dist/amethyst-userscripts.zip \
                  dist/bookmarklet.txt \
                  dist/amethyst-extension.zip \
                  dist/amethyst-safari.zip \

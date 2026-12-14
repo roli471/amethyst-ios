@@ -17,6 +17,9 @@ default.
 
 ## What's new in v3.2.5
 
+- **iPhone/iPad, no IPA:** the Apple guide now leads with the free
+  **Userscripts** app — download `amethyst-userscripts.zip`, drop the `.js` in
+  its folder, enable the Safari extension, done. Loads on every page.
 - **Shortcuts fix:** the injector calls `completion("amethyst 3.2.5 ready")`, so
   "Run JavaScript on Webpage" reports a result instead of silence. Boot errors
   paint a yellow bar with the message.
@@ -144,6 +147,20 @@ default.
 ---
 
 ## Install
+
+### iPhone / iPad without an IPA (easiest)
+
+The **Userscripts** app (free, App Store) runs the injector on every anton.app
+page — no extension IPA, no Shortcuts tap, no Mac.
+
+1. App Store → **Userscripts** (by Justin Wasack).
+2. Open it → **Set Userscripts Directory** → On My iPhone → new folder **Userscripts**.
+3. Download `amethyst-userscripts.zip` (or `amethyst.user.js`), open it in Files,
+   unzip if needed, move `amethyst.user.js` into that folder.
+4. Settings → Apps → Safari → Extensions → **Userscripts** on → All Websites → Allow.
+5. Open anton.app. The gem appears by itself.
+
+Step-by-step with screenshots: <https://ropro15.github.io/anton-cheat/apple.html>
 
 ### iOS wrapper (full feature set)
 

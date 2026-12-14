@@ -1,6 +1,10 @@
 **Amethyst v3.2.5** — Shortcuts fixes: the injector reports ready, retries its own mount, and ships a probe. Plus the Apple tutorial, the no-extension browser version and the Safari extension.
 
 ### Fixes in 3.2.5
+- iPhone/iPad without an IPA: the **Userscripts** app route is now the
+  recommended install on the Apple guide — one free App Store app plus
+  `amethyst-userscripts.zip` (folder-ready `.user.js`). It injects at document
+  start and reloads on every anton.app page, no Share Sheet.
 - Shortcuts "Run JavaScript on Webpage": the injector now calls
   `completion("amethyst 3.2.5 ready")`, so "Show Result" prints a result
   instead of staying silent. Boot errors paint a yellow bar on the page with

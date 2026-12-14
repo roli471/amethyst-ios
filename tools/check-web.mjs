@@ -50,6 +50,7 @@ for (const required of [
   "dist/amethyst.user.js",
   "dist/bookmarklet.txt",
   "dist/shortcut-probe.js",
+  "dist/amethyst-userscripts.zip",
   "ios/AntonCheat/AntonCheat.js"
 ]) {
   if (!existsSync(join(root, required))) fail("missing build output: " + required);

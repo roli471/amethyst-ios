@@ -103,7 +103,61 @@
   </div>
 
   <section class="method" style="border-top:0;margin-top:8px">
-    <h2>Method A — Shortcuts <span class="tag">recommended</span></h2>
+    <h2>Method 0 — Userscripts app <span class="tag">easiest · automatic</span></h2>
+    <p>One free App Store app, one file, done. The script then loads itself on every
+    anton.app page — no Share Sheet, no paste, no extension IPA, no Mac.</p>
+
+    <ol class="phase">
+      <li>
+        <b>Install Userscripts</b>
+        <p>App Store → search <b>Userscripts</b> (by Justin Wasack, free) → Get.
+        It is a Safari extension, not a browser.</p>
+        <div class="actions">
+          <a class="btn sm primary" href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank" rel="noopener">Open App Store</a>
+        </div>
+      </li>
+      <li>
+        <b>Give it a folder</b>
+        <p>Open <b>Userscripts</b> → <b>Set Userscripts Directory</b> → <b>On My iPhone</b> →
+        create a folder called <b>Userscripts</b> → Open. The app now shows that folder.</p>
+      </li>
+      <li>
+        <b>Download the injector</b>
+        <p>Tap the button. Safari saves it to <b>Downloads</b> in Files.</p>
+        <div class="actions">
+          <a class="btn sm primary" href="dist/amethyst.user.js" download>Download amethyst.user.js</a>
+          <a class="btn sm" href="dist/amethyst-userscripts.zip" download>Download folder zip</a>
+        </div>
+      </li>
+      <li>
+        <b>Move it into the folder</b>
+        <p>Files app → <b>Downloads</b> → long-press <b>amethyst.user.js</b> → <b>Move</b> →
+        <b>On My iPhone</b> → <b>Userscripts</b> → <b>Move</b>.</p>
+        <p>With the zip: tap it once to unzip, then move the .js the same way.</p>
+      </li>
+      <li>
+        <b>Turn the extension on</b>
+        <p><b>Settings → Apps → Safari → Extensions → Userscripts</b> → toggle on.
+        Tap <b>Userscripts</b> → <b>All Websites</b> → <b>Allow</b>.</p>
+        <p>On iOS 16 and older the path is <b>Settings → Safari → Extensions</b>.</p>
+      </li>
+      <li>
+        <b>Open ANTON</b>
+        <p>Open <b>anton.app</b> in Safari and log in. The gem bubble appears by itself
+        within a second, on every page, after every reload.</p>
+      </li>
+    </ol>
+
+    <div class="note">
+      <b>Why this one</b>
+      <p>Userscripts injects at document start in the page's own JavaScript world, so the
+      panel sees <code>window.app</code>, <code>window.log</code> and the level player
+      exactly like the iOS wrapper — and it keeps working when you navigate between lessons.</p>
+    </div>
+  </section>
+
+  <section class="method">
+    <h2>Method A — Shortcuts <span class="tag">manual</span></h2>
     <p>Shortcuts can run JavaScript on the page you are looking at. It survives Safari
     restarts and works the same on iOS 16, 17 and 18.</p>
 
@@ -211,8 +265,9 @@
   <section class="method">
     <h2>Which one should I use?</h2>
     <table class="trouble">
-      <tr><th>Shortcuts</th><td>Best for lessons. Runs from the Share Sheet on any page, no bookmark editing, survives Safari updates.</td></tr>
-      <tr><th>Bookmark</th><td>Fastest to set up and to fire. Great on iPad and Mac; on iPhone the address bar search is fiddly.</td></tr>
+      <tr><th>Userscripts</th><td><b>Easiest and automatic.</b> One App Store app plus one file; the panel loads itself on every anton.app page. Best choice for lessons.</td></tr>
+      <tr><th>Shortcuts</th><td>No install beyond the app you already have, but one Share Sheet tap per page and fiddly input setup. Good as a backup.</td></tr>
+      <tr><th>Bookmark</th><td>Fastest to fire once set up. Great on iPad and Mac; on iPhone the address bar search is fiddly.</td></tr>
       <tr><th>Extension</th><td>Fully automatic — loads the panel on every page with no tap. If you want that, use the Safari extension build from the <a href="index.html#install" style="color:var(--accent)">install section</a>.</td></tr>
     </table>
   </section>
