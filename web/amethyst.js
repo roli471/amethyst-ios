@@ -16,8 +16,8 @@
  * Source is split under src/ and stitched into one file by tools/build.mjs.
  */
 
-var VERSION = "3.2.0";
-var BUILD_TAG = "amethyst.3.2";
+var VERSION = "3.2.1";
+var BUILD_TAG = "amethyst.3.2.1";
 
 if (window.__antonCheatLoaded) return;
 window.__antonCheatLoaded = true;
@@ -107,6 +107,7 @@ var DEFAULTS = {
   pilotMaxTries: 5,
   pilotForceSkip: false,
   solverWatchdog: true,
+  starSafe: true,
   tapDelay: 250,
   tapRetries: 3,
   advanceDelay: 600,
@@ -1788,7 +1789,9 @@ function clickTextButton(slide, patterns, extraSelectors) {
     ? /(^|\s)(check|validate|verify|submit|done|ok|okay|fertig|prüfen)(\s|$)/i
     : patterns === "continue"
       ? /(continue|weiter|siguiente|continuar|suivant|devam|next|finish)/i
-      : /(solution|solve|show (the )?answer|reveal|answer|resolver|hint|help|tipp|hilfe)/i;
+      : patterns === "retry"
+        ? /(try again|retry|again|nochmal|erneut|reintentar|réessayer|réessaie|tekrar)/i
+        : /(solution|solve|show (the )?answer|reveal|answer|resolver|hint|help|tipp|hilfe)/i;
   for (var i = 0; i < candidates.length; i++) {
     if (re.test(candidates[i].text)) {
       clickElement(candidates[i].el);
@@ -1808,6 +1811,10 @@ function clickSolve(slide, force) {
   if (!force && !state.settings.solutionButton) return false;
   return clickTextButton(slide, "solve",
     '[class*="solution"], [class*="solve"], [class*="hint"], [data-action*="solution"]');
+}
+function clickRetry(slide) {
+  return clickTextButton(slide, "retry",
+    '[class*="retry"], [class*="again"], [class*="repeat"]');
 }
 
 function clickNavNext() {
@@ -1845,6 +1852,13 @@ function pilotReset(slide, lp) {
   p.tries = 0;
   p.advances = 0;
   p.checkDone = false;
+  p.checked = false;
+  p.checkedAt = 0;
+  p.retriedThis = false;
+  p.solutionTried = false;
+  p.reSelect = 0;
+  p.greenAtCheck = 0;
+  p.redAtCheck = 0;
   p.phase = "run";
   p.used = [];
   p.nextAt = Date.now() + Math.max(120, Number(state.settings.tapDelay) || 0);
@@ -1878,11 +1892,75 @@ function progressGreen(lp) {
   } catch (e) { return 0; }
 }
 
+function progressRed(lp) {
+  try {
+    var bar = scriptValue(lp, "progressBar");
+    if (!bar || typeof bar.getStats !== "function") return 0;
+    var stats = bar.getStats();
+    return stats && typeof stats.totalRed === "number" ? stats.totalRed : 0;
+  } catch (e) { return 0; }
+}
+
+/* how many taps the plan expects before check */
+function expectedTapCount(plan) {
+  var n = 0;
+  var steps = plan && plan.steps ? plan.steps : [];
+  for (var i = 0; i < steps.length; i++) {
+    var k = steps[i].kind;
+    if (k === "tap" || k === "tapOrType" || k === "tapIndex") n++;
+    else if (k === "dot") n += Math.min(steps[i].count || 0, 50);
+  }
+  return n;
+}
+
+/* visible selection indicators inside the slide, nav buttons excluded */
+function selectedCount(slide) {
+  var scope;
+  try { scope = slideScope(slide); } catch (e) { return -1; }
+  var sel = '[class*="selected"], [class*="chosen"], [aria-pressed="true"], [aria-checked="true"], [class*="checked"]';
+  var nodes;
+  try { nodes = Array.prototype.slice.call(scope.querySelectorAll(sel)); } catch (e) { return -1; }
+  var n = 0;
+  for (var i = 0; i < nodes.length; i++) {
+    var el = nodes[i];
+    if (!visible(el)) continue;
+    var txt = normLabel(optionText(el));
+    if (/(check|continue|next|weiter|solution|solve|retry)/.test(txt)) continue;
+    n++;
+  }
+  return n;
+}
+
+/* typed steps: the visible input must hold the expected text */
+function typedStateOk(plan, slide) {
+  var steps = plan && plan.steps ? plan.steps : [];
+  for (var i = 0; i < steps.length; i++) {
+    if (steps[i].kind !== "type") continue;
+    var input = findInput(slide);
+    if (!input) return false;
+    var want = normLabel(steps[i].text);
+    var got = normLabel(input.value != null ? input.value : input.textContent);
+    if (want && got && got !== want && got.length < want.length) return false;
+  }
+  return true;
+}
+
+/* true when the slide looks ready to check (or nothing readable to verify) */
+function planApplied(plan, slide) {
+  if (!plan || !plan.steps || !plan.steps.length) return true;
+  var expected = expectedTapCount(plan);
+  if (expected > 0) {
+    var seen = selectedCount(slide);
+    if (seen >= 0 && seen < expected) return false;
+  }
+  return typedStateOk(plan, slide);
+}
+
 async function pilotAct(lp, slide) {
   var s = state.settings;
   var p = state.pilot;
   var plan = p.plan || analyzeSlide(slide);
-  var doSteps = !!(s.autoPilot || s.autoSolve || s.autoTap);
+  var doSteps = !!(s.autoPilot || s.autoSolve || s.autoTap || s.starSafe);
   var doAdvance = !!(s.autoPilot || s.autoSolve || s.autoAdvance);
   var speed = Math.max(60, Number(s.pilotSpeed) || 320);
   var now = Date.now();
@@ -1897,6 +1975,7 @@ async function pilotAct(lp, slide) {
   if (plan.content) {
     if (doAdvance) {
       var moved = clickContinue(slide) || clickCheck(slide);
+      p.checked = false;
       p.phase = "advance";
       p.nextAt = now + (moved ? 380 : 620);
     }
@@ -1935,50 +2014,95 @@ async function pilotAct(lp, slide) {
   }
 
   p.phase = "advance";
+  var starSafe = !!s.starSafe;
 
-  /* nothing green moved for a while and there is nothing left to press:
-     take the app's own solution before the slide stalls forever */
+  /* nothing readable left and no green: re-run the plan before any cheat */
   var stuckFor = now - (p.stuckAt || now);
-  if (s.solverWatchdog && plan.steps.length === 0 && stuckFor > Math.max(2400, speed * 8)) {
+  if (!p.checked && starSafe && plan.steps.length && !planApplied(plan, slide) &&
+      (p.reSelect || 0) < 2 && stuckFor > Math.max(1200, speed * 3)) {
+    p.reSelect = (p.reSelect || 0) + 1;
+    p.index = 0;
+    p.tries = 0;
+    p.used = [];
     p.stuckAt = now;
-    p.nudges = (p.nudges || 0) + 1;
-    if (clickSolve(slide)) {
-      p.checkDone = false;
-    } else if (!clickContinue(slide)) {
-      clickCheck(slide);
-    }
-    p.nextAt = now + Math.max(380, pilotDelay(520));
-    if (p.nudges > 5) {
-      p.nudges = 0;
-      if (s.pilotForceSkip && typeof lp.playNextSlide === "function") {
-        try { lp.playNextSlide(); dlog("pilot", "force skip"); } catch (e) {}
-      }
-    }
+    p.phase = "reselect";
+    p.nextAt = now + Math.max(160, pilotDelay(280));
     return;
   }
 
-  if (!p.checkDone) {
+  if (!p.checked) {
     var checked = clickCheck(slide);
-    p.checkDone = true;
-    p.lastCheckedAt = now;
-    p.nextAt = now + (checked ? Math.max(240, pilotDelay(430)) : 140);
+    if (!checked) {
+      /* no check control: content slide or already graded, move on */
+      var contNow = clickContinue(slide);
+      p.checkDone = true;
+      p.phase = "advance";
+      p.nextAt = now + (contNow ? 380 : 620);
+      return;
+    }
+    p.checked = true;
+    p.checkedAt = now;
+    p.redAtCheck = progressRed(lp);
+    p.greenAtCheck = progressGreen(lp);
+    p.phase = "check";
+    p.nextAt = now + Math.max(260, pilotDelay(420));
+    return;
+  }
+
+  /* checked: read the result before touching continue */
+  var redNow = progressRed(lp);
+  var greenNow = progressGreen(lp);
+  var wentGreen = greenNow > p.greenAtCheck;
+  var wentRed = redNow > p.redAtCheck;
+
+  if (wentRed && !p.retriedThis && (starSafe || s.pilotFallback)) {
+    p.retriedThis = true;
+    if (clickRetry(slide)) {
+      dlog("pilot", "retry after red");
+      p.checked = false;
+      p.checkDone = false;
+      p.index = 0;
+      p.tries = 0;
+      p.used = [];
+      p.phase = "retry";
+      p.nextAt = now + Math.max(280, pilotDelay(520));
+      return;
+    }
+  }
+
+  if (!wentGreen && !wentRed && now - (p.checkedAt || now) < Math.max(1500, speed * 4)) {
+    p.phase = "waiting";
+    p.nextAt = now + Math.max(180, pilotDelay(300));
+    return;
+  }
+
+  if (!wentGreen && starSafe && !p.solutionTried && plan.steps.length && p.reSelect < 2) {
+    p.solutionTried = true;
+    p.checked = false;
+    p.index = 0;
+    p.tries = 0;
+    p.used = [];
+    p.phase = "resolve";
+    p.nextAt = now + Math.max(200, pilotDelay(380));
     return;
   }
 
   var cont = clickContinue(slide);
-  if (cont) {
-    p.advances++;
-    p.nextAt = now + Math.max(300, pilotDelay(s.slowRealistic ? 700 : 520));
-  } else {
-    p.advances++;
-    p.nextAt = now + Math.max(320, pilotDelay(480));
-  }
+  p.checked = false;
+  p.checkDone = true;
+  p.retriedThis = false;
+  p.solutionTried = false;
+  p.reSelect = 0;
+  p.phase = "continue";
+  p.advances++;
+  p.nextAt = now + (cont ? Math.max(300, pilotDelay(s.slowRealistic ? 700 : 520))
+    : Math.max(320, pilotDelay(480)));
 
-  if (p.advances >= 2 && s.pilotFallback) {
+  if (!cont && p.advances >= 2 && !starSafe) {
     p.advances = 0;
     if (clickSolve(slide)) {
       dlog("pilot", "solution fallback");
-      p.checkDone = false;
+      p.checked = false;
       p.stuckAt = now;
     } else if (s.pilotForceSkip && typeof lp.playNextSlide === "function") {
       try { lp.playNextSlide(); dlog("pilot", "force skip"); } catch (e) {}
@@ -2056,22 +2180,51 @@ async function solveSlideAsync(lp, slide) {
   paintHero(lp, slide);
   refreshHighlight();
 
+  var starSafe = !!state.settings.starSafe;
   var ctx = { slide: slide, used: [], taps: 0 };
   var ran = 0;
   var content = !!plan.content;
 
-  if (!content) {
+  async function runPlan() {
+    ctx = { slide: slide, used: [], taps: 0 };
+    ran = 0;
     for (var i = 0; i < plan.steps.length && i < 32; i++) {
       var ok = await runStep(plan.steps[i], ctx);
       if (ok) ran++;
       await sleep(pilotDelay(120));
     }
     await sleep(140);
+  }
+
+  var green0 = progressGreen(lp);
+  var red0 = progressRed(lp);
+  var wentGreen = false;
+  var wentRed = false;
+
+  if (!content) {
+    await runPlan();
     var checked = clickCheck(slide);
-    await sleep(checked ? 460 : 240);
+    await sleep(checked ? 520 : 240);
+    wentGreen = progressGreen(lp) > green0;
+    wentRed = progressRed(lp) > red0;
+
+    /* wrong: retry the same slide instead of letting it count as a fail */
+    if (wentRed && (starSafe || state.settings.pilotFallback)) {
+      if (clickRetry(slide)) {
+        await sleep(520);
+        red0 = progressRed(lp);
+        green0 = progressGreen(lp);
+        await runPlan();
+        var rechecked = clickCheck(slide);
+        await sleep(rechecked ? 520 : 240);
+        wentGreen = progressGreen(lp) > green0;
+        wentRed = progressRed(lp) > red0;
+      }
+    }
   } else {
     clickContinue(slide);
     await sleep(220);
+    wentGreen = true;
   }
 
   var solved = false;
@@ -2079,9 +2232,11 @@ async function solveSlideAsync(lp, slide) {
     solved = true;
   } else {
     var cont = clickContinue(slide);
-    if (cont) {
+    if (cont && !wentRed) {
       solved = true;
-    } else if (state.settings.solverWatchdog || plan.manual || !ran) {
+    } else if (wentRed && starSafe) {
+      solved = false;
+    } else if (!starSafe && (state.settings.solverWatchdog || plan.manual || !ran)) {
       if (clickSolve(slide, true)) {
         await sleep(520);
         clickCheck(slide);
@@ -2093,9 +2248,13 @@ async function solveSlideAsync(lp, slide) {
 
   if (solved) {
     beep(720, 0.08);
-    toast("solved this one");
+    toast(wentGreen ? "solved · green" : "solved this one");
+  } else if (wentRed && starSafe) {
+    toast("wrong · retry the slide for stars");
   } else if (ran) {
     toast("answer set · press check");
+  } else if (starSafe) {
+    toast("nothing readable · no stars lost, slide held");
   } else {
     toast("no steps found · solution pressed");
   }
@@ -2136,6 +2295,29 @@ async function typeAnswerNow() {
   toast(ok ? "typed" : "type failed");
 }
 
+/* Drive the real lesson loop to the finish line with star-safe rules.
+   Never calls the player's finish handle or playNextSlide: the app scores
+   only the green tasks it actually checked, so a shortcut ends the lesson
+   as a fail. */
+function winLessonNow() {
+  var lp = currentPlayer();
+  if (!lp) { toast("open a lesson first"); return; }
+  if (scriptValue(lp, "isFinished")) { toast("lesson already finished"); return; }
+  var s = state.settings;
+  s.starSafe = true;
+  s.autoPilot = true;
+  s.pilotForceSkip = false;
+  state.stats.pilotRuns = (state.stats.pilotRuns || 0) + 1;
+  saveStats();
+  onSettingChange("autoPilot");
+  saveSettings();
+  if (typeof syncControls === "function") syncControls();
+  state.pilot.stuckAt = Date.now();
+  state.pilot.nextAt = 0;
+  toast("win run · solving every slide for 3 stars");
+  nativeHaptic("medium");
+}
+
 function forceCheckNow() {
   var lp = currentPlayer();
   var slide = lp && scriptValue(lp, "currentSlide");
@@ -2165,6 +2347,27 @@ function startSlow() {
   var lp = currentPlayer();
   if (!lp) { toast("open a lesson first"); return; }
   if (state.slow.running) { stopSlow(); return; }
+
+  /* 3-star mode: drive the real solver at a slow pace instead of skipping
+     slides, so every answer is correct and the lesson actually wins */
+  if (state.settings.starSafe) {
+    var s = state.settings;
+    state.slow = {
+      running: true, timer: null, lp: lp, mode: "star",
+      index: 0, n: Number(scriptValue(lp, "currentSlideIndex")) || 0,
+      need: 0, dwell: 0,
+      saved: { autoPilot: s.autoPilot, pilotSpeed: s.pilotSpeed }
+    };
+    s.autoPilot = true;
+    s.pilotSpeed = Math.max(600, Math.min(4000, (Number(s.slowSeconds) || 3) * 900));
+    onSettingChange("autoPilot");
+    saveSettings();
+    state.slow.timer = setInterval(paintSlow, 1000);
+    toast("3-star run · answers solved, no skips");
+    paintSlow();
+    return;
+  }
+
   var slides = scriptValue(lp, "slides");
   var total = Array.isArray(slides) ? slides.length : 12;
   var index = Number(scriptValue(lp, "currentSlideIndex")) || 0;
@@ -2172,39 +2375,48 @@ function startSlow() {
     running: true,
     timer: null,
     lp: lp,
-    mode: state.settings.slowRealistic ? "realistic" : "direct",
+    mode: "direct",
     index: 0,
     n: index,
     need: Math.max(1, total - index),
     dwell: 0
   };
-  toast((state.settings.slowRealistic ? "slow" : "fast slow") + " complete · " + state.slow.need + " slides");
+  toast("skip run · slides advance without stars");
   state.slow.timer = setInterval(slowStep, 1000);
   paintSlow();
 }
 
-function stopSlow() {
-  if (state.slow.timer) clearInterval(state.slow.timer);
-  state.slow.running = false;
-  state.slow.timer = null;
-  toast("slow complete stopped");
+function endSlow(message) {
+  var slow = state.slow;
+  if (slow.timer) clearInterval(slow.timer);
+  slow.running = false;
+  slow.timer = null;
+  if (slow.saved) {
+    state.settings.autoPilot = slow.saved.autoPilot;
+    state.settings.pilotSpeed = slow.saved.pilotSpeed;
+    slow.saved = null;
+    onSettingChange("autoPilot");
+    saveSettings();
+    syncControls();
+  }
+  if (message) toast(message);
   paintSlow();
+}
+
+function stopSlow() {
+  endSlow("slow complete stopped");
 }
 
 function slowStep() {
   var slow = state.slow;
   if (!slow.running) return;
   var lp = slow.lp || currentPlayer();
-  if (!lp) { stopSlow(); return; }
+  if (!lp) { endSlow(null); return; }
   if (scriptValue(lp, "isFinished")) {
-    if (slow.timer) clearInterval(slow.timer);
-    slow.running = false;
-    slow.timer = null;
     state.stats.wins++;
     state.stats.slowWins++;
     saveStats();
-    toast("slow complete finished");
-    paintSlow();
+    endSlow("lesson finished");
     return;
   }
   slow.dwell++;
@@ -2224,12 +2436,10 @@ function slowStep() {
     }
   } catch (e2) {}
   if (slow.n >= slow.need) {
-    if (slow.timer) clearInterval(slow.timer);
-    slow.running = false;
-    slow.timer = null;
     state.stats.wins++;
     state.stats.slowWins++;
     saveStats();
+    endSlow(null);
   }
   paintSlow();
 }
@@ -5328,15 +5538,8 @@ function renderLesson() {
   actions.appendChild(nextBtn);
 
   var winBtn = h("button", "btn");
-  winBtn.innerHTML = icon("win") + "<span>Finish</span>";
-  on(winBtn, "click", function () {
-    var lp = currentPlayer();
-    if (!lp) { toast("open a lesson first"); return; }
-    if (typeof lp.finish === "function") {
-      try { lp.finish(); toast("finished"); state.stats.wins++; saveStats(); confettiBurst(); return; } catch (e) {}
-    }
-    toast("no finish handle");
-  });
+  winBtn.innerHTML = icon("win") + "<span>Win</span>";
+  on(winBtn, "click", winLessonNow);
   actions.appendChild(winBtn);
   scroll.appendChild(actions);
 
@@ -5569,8 +5772,9 @@ function renderTools() {
   clear(scroll);
 
   sec(scroll, "Auto");
-  addToggle(scroll, "autoPilot", "Auto mode", "Runs the whole slide: answer, check, continue, next.");
-  addToggle(scroll, "autoSolve", "Full auto-solve", "Always falls back to the app solution button.");
+  addToggle(scroll, "starSafe", "3-star mode", "Never skip, never press solution, retry wrong slides. Keeps the lesson a win.");
+  addToggle(scroll, "autoPilot", "Auto mode", "Runs the whole slide: answer, check, verify green, continue, next.");
+  addToggle(scroll, "autoSolve", "Full auto-solve", "Answers every slide and advances only on a correct check.");
   addToggle(scroll, "autoAdvance", "Auto advance", "Check and continue only.");
   addToggle(scroll, "autoTap", "Auto tap", "Tap answers only, never advance.");
   addSelect(scroll, "pilotSpeed", "Pilot speed", "Base delay between actions.", [
@@ -5580,10 +5784,10 @@ function renderTools() {
     { value: 60, label: "instant" }
   ]);
   addToggle(scroll, "pilotHuman", "Human jitter", "Randomize each delay.");
-  addToggle(scroll, "pilotFallback", "Solution fallback", "Press the app's solution when the DOM is unreadable.");
+  addToggle(scroll, "pilotFallback", "Solution fallback", "Press the app's solution when the DOM is unreadable. Counts as wrong in 3-star mode.");
   addToggle(scroll, "solverWatchdog", "Stall watchdog", "When nothing goes green for a while, press solution instead of waiting.");
   addField(scroll, "pilotMaxTries", "Max tries", "Retries per step before moving on.", { type: "number", number: true });
-  addToggle(scroll, "pilotForceSkip", "Force skip", "Call playNextSlide when a slide won't advance.");
+  addToggle(scroll, "pilotForceSkip", "Force skip", "Call playNextSlide when a slide won't advance. Breaks stars.");
   addToggle(scroll, "pilotMarathon", "Marathon", "Hunt the next level on the finish screen.");
 
   sec(scroll, "Actions");
@@ -5631,9 +5835,9 @@ function renderTools() {
   addToggle(scroll, "autoScroll", "Auto scroll", "Scroll targets into view before tapping.");
 
   sec(scroll, "Slow complete");
-  addToggle(scroll, "slowRealistic", "Realistic pace", "Advance slide by slide instead of filling the bar.");
-  addField(scroll, "slowSeconds", "Seconds per task", "One green task per interval, or one slide.", { type: "number", number: true });
-  var slowRow = addButton(scroll, "Start slow complete", "Fill the bar over time; safe to leave running.", function () {
+  addToggle(scroll, "slowRealistic", "Realistic pace", "Space actions out like a human instead of sprinting.");
+  addField(scroll, "slowSeconds", "Seconds per task", "Pace for the 3-star run; skip run uses it as slide dwell.", { type: "number", number: true });
+  var slowRow = addButton(scroll, "Start slow complete", "3-star mode solves slowly and keeps every star. Skipping is opt-in.", function () {
     startSlow();
     paintLessonLive();
   }, "", "slow");

@@ -9,11 +9,28 @@ Everything is local: **no proxy, no certificate, no server, no modified ANTON
 build.** The optional ghost link is the only network feature and it is off by
 default.
 
-**Version:** 3.2.0 · **Codename:** amethyst · **Injector:** ~237 KB
+**Version:** 3.2.1 · **Codename:** amethyst · **Injector:** ~243 KB
 
 **Web:** https://ropro15.github.io/anton-cheat/ · **IPA:** [latest release](https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa)
 
 ---
+
+## What's new in v3.2.1
+
+- **Lessons actually win now:** the old Finish button called `lp.finish()` and the
+  slow-complete run called `showGreen()` + `playNextSlide()`. Both jump the lesson
+  to the end without green checks, which ANTON scores as a failed attempt — the
+  level completes, no stars drop. Both paths are gone.
+- **3-star mode is the default:** every slide is answered for real, checked, and
+  verified against the progress bar. A red dot triggers Retry and the slide is
+  re-answered instead of continuing. No solution button, no force skip.
+- **Win button drives the real loop:** it turns on auto mode + 3-star, clears the
+  pilot clock and lets the solver finish the lesson the same way a person would.
+- **Auto-advance honours 3-star:** with only automatic advance enabled it still
+  fills the answers first, so a check never fires on an empty slide.
+- **Slow complete is star-safe:** it now paces the real solver (`slowSeconds`
+  controls dwell) instead of faking the progress bar. The old skip run stays
+  behind `starSafe` off.
 
 ## What's new in v3.2.0
 

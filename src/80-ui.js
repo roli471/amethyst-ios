@@ -1078,15 +1078,8 @@ function renderLesson() {
   actions.appendChild(nextBtn);
 
   var winBtn = h("button", "btn");
-  winBtn.innerHTML = icon("win") + "<span>Finish</span>";
-  on(winBtn, "click", function () {
-    var lp = currentPlayer();
-    if (!lp) { toast("open a lesson first"); return; }
-    if (typeof lp.finish === "function") {
-      try { lp.finish(); toast("finished"); state.stats.wins++; saveStats(); confettiBurst(); return; } catch (e) {}
-    }
-    toast("no finish handle");
-  });
+  winBtn.innerHTML = icon("win") + "<span>Win</span>";
+  on(winBtn, "click", winLessonNow);
   actions.appendChild(winBtn);
   scroll.appendChild(actions);
 
@@ -1319,8 +1312,9 @@ function renderTools() {
   clear(scroll);
 
   sec(scroll, "Auto");
-  addToggle(scroll, "autoPilot", "Auto mode", "Runs the whole slide: answer, check, continue, next.");
-  addToggle(scroll, "autoSolve", "Full auto-solve", "Always falls back to the app solution button.");
+  addToggle(scroll, "starSafe", "3-star mode", "Never skip, never press solution, retry wrong slides. Keeps the lesson a win.");
+  addToggle(scroll, "autoPilot", "Auto mode", "Runs the whole slide: answer, check, verify green, continue, next.");
+  addToggle(scroll, "autoSolve", "Full auto-solve", "Answers every slide and advances only on a correct check.");
   addToggle(scroll, "autoAdvance", "Auto advance", "Check and continue only.");
   addToggle(scroll, "autoTap", "Auto tap", "Tap answers only, never advance.");
   addSelect(scroll, "pilotSpeed", "Pilot speed", "Base delay between actions.", [
@@ -1330,10 +1324,10 @@ function renderTools() {
     { value: 60, label: "instant" }
   ]);
   addToggle(scroll, "pilotHuman", "Human jitter", "Randomize each delay.");
-  addToggle(scroll, "pilotFallback", "Solution fallback", "Press the app's solution when the DOM is unreadable.");
+  addToggle(scroll, "pilotFallback", "Solution fallback", "Press the app's solution when the DOM is unreadable. Counts as wrong in 3-star mode.");
   addToggle(scroll, "solverWatchdog", "Stall watchdog", "When nothing goes green for a while, press solution instead of waiting.");
   addField(scroll, "pilotMaxTries", "Max tries", "Retries per step before moving on.", { type: "number", number: true });
-  addToggle(scroll, "pilotForceSkip", "Force skip", "Call playNextSlide when a slide won't advance.");
+  addToggle(scroll, "pilotForceSkip", "Force skip", "Call playNextSlide when a slide won't advance. Breaks stars.");
   addToggle(scroll, "pilotMarathon", "Marathon", "Hunt the next level on the finish screen.");
 
   sec(scroll, "Actions");
@@ -1381,9 +1375,9 @@ function renderTools() {
   addToggle(scroll, "autoScroll", "Auto scroll", "Scroll targets into view before tapping.");
 
   sec(scroll, "Slow complete");
-  addToggle(scroll, "slowRealistic", "Realistic pace", "Advance slide by slide instead of filling the bar.");
-  addField(scroll, "slowSeconds", "Seconds per task", "One green task per interval, or one slide.", { type: "number", number: true });
-  var slowRow = addButton(scroll, "Start slow complete", "Fill the bar over time; safe to leave running.", function () {
+  addToggle(scroll, "slowRealistic", "Realistic pace", "Space actions out like a human instead of sprinting.");
+  addField(scroll, "slowSeconds", "Seconds per task", "Pace for the 3-star run; skip run uses it as slide dwell.", { type: "number", number: true });
+  var slowRow = addButton(scroll, "Start slow complete", "3-star mode solves slowly and keeps every star. Skipping is opt-in.", function () {
     startSlow();
     paintLessonLive();
   }, "", "slow");

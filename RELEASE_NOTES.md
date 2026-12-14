@@ -1,24 +1,36 @@
-**Amethyst v3.2.0** — readable panel, real solver, working loot.
+**Amethyst v3.2.1** — lessons win for real, 3-star safe.
+
+### Fixes in 3.2.1
+- The Finish button used to call `lp.finish()` and slow-complete used to call
+  `showGreen()` + `playNextSlide()`. Both end the lesson with no green checks,
+  which ANTON scores as a failed attempt: the level completes, zero stars. Both
+  shortcuts are removed.
+- 3-star mode is on by default: answers are tapped, checked, and verified
+  against the progress bar. A red result presses Retry and re-answers the slide
+  instead of moving on. No solution button, no force skip.
+- The Win button now drives the real solver loop with 3-star rules instead of
+  calling the finish handle.
+- Auto-advance alone still fills the answers first, so a check never fires on
+  an empty slide.
+- Slow complete paces the real solver; the old fake-bar skip run only runs when
+  3-star mode is manually turned off.
+- Check handling improved: when a slide has no check control (content or
+  already graded), the pilot advances instead of pressing blind.
 
 ### New in 3.2.0
-- Contrast pass everywhere: the shadow-DOM button reset was beating every class
-  rule, so buttons and tabs had no background or padding and inherited the page
-  ink. Fixed with `:where()`, explicit `--fg`, brighter tokens, and hover /
-  active / focus states.
-- Coins and unlock persist: loot rewrites the parent JSON back to localStorage
-  and sessionStorage, re-applies on a timer, and patches wallet and inventory
-  traffic in flight. Unlock flips owned and unlocked flags and zeroes cosmetic
-  prices.
-- Auto-solve actually runs the step plan, verifies green, retries stuck steps
-  and falls back to the app solution. Manual Solve reports the outcome.
-- Highlighting works on every task: tap, tapOrType, tapIndex, type, dot, drag,
-  continue, plus an answer-word fallback and an input ring for typed tasks.
-- Drag and resize fixed on desktop and phone: the `!important` shell rule is
-  gone, clamping runs on open / resize / drag / window resize, size presets,
-  corner docks, double-tap grip reset.
-- Panel toys: collapsible shell, quick action bar, alt+shift+s/g/m/p hotkeys,
-  aurora and ember themes, solid mode at 100 opacity, and the WebKit
-  stale-composite ghosting is fixed.
+- Readable panel: `:where()` reset, explicit `--fg`, brighter tokens,
+  hover / active / focus states.
+- Persistent coins and unlock: parent JSON written back to localStorage and
+  sessionStorage, re-applied on a timer, wallet and inventory traffic patched
+  in flight.
+- Solver rebuilt: executes the step plan, verifies green, retries stuck steps,
+  escalates when allowed.
+- Highlighting on every task: tap, tapOrType, tapIndex, type, dot, drag,
+  continue, answer-word fallback, input ring.
+- Drag and resize fixed on desktop and phone, size presets, corner docks,
+  double-tap grip reset.
+- Collapsible shell, quick action bar, alt+shift+s/g/m/p hotkeys, aurora and
+  ember themes, solid mode, WebKit ghosting fixed.
 
 ### Web
 - Browser site: https://ropro15.github.io/anton-cheat/
@@ -31,3 +43,5 @@
 - `AntonCheat-ios.ipa` is unsigned. Sideload with AltStore, Sideloadly or TrollStore.
 - Five quick taps on the title bar toggles the AMETHYST panel; a single tap opens navigation.
 - Stream proof hides the panel and native chrome on UIKit capture (Classroom, QuickTime, AirPlay, ReplayKit) and covers the app-switcher snapshot.
+
+If you only want the userscript, grab it below — no IPA needed.

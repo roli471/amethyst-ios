@@ -250,6 +250,11 @@ console.log("amethyst harness");
   api.open();
   const shadow = window.document.getElementById("anton-cheat-host").shadowRoot;
   const root = shadow.querySelector(".amethyst-root");
+  check("3-star default on", api.state.settings.starSafe === true,
+    String(api.state.settings.starSafe));
+  check("force skip default off", api.state.settings.pilotForceSkip === false,
+    String(api.state.settings.pilotForceSkip));
+  check("no finish shortcut in bundle", !bundle.includes("lp.finish("));
   check("quick bar buttons", shadow.querySelectorAll(".quick-btn").length === 4,
     String(shadow.querySelectorAll(".quick-btn").length));
   shadow.querySelector(".min-toggle").click();

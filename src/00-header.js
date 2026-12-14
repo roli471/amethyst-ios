@@ -8,8 +8,8 @@
  * Source is split under src/ and stitched into one file by tools/build.mjs.
  */
 
-var VERSION = "3.2.0";
-var BUILD_TAG = "amethyst.3.2";
+var VERSION = "3.2.1";
+var BUILD_TAG = "amethyst.3.2.1";
 
 if (window.__antonCheatLoaded) return;
 window.__antonCheatLoaded = true;
@@ -99,6 +99,7 @@ var DEFAULTS = {
   pilotMaxTries: 5,
   pilotForceSkip: false,
   solverWatchdog: true,
+  starSafe: true,
   tapDelay: 250,
   tapRetries: 3,
   advanceDelay: 600,
