@@ -67,6 +67,7 @@ for (const target of targets) {
 }
 
 /* userscript: metadata block + the same bundle */
+mkdirSync(join(root, "dist"), { recursive: true });
 const userscript = `// ==UserScript==
 // @name         Amethyst for ANTON
 // @namespace    llc.olltaterfx.amethyst
