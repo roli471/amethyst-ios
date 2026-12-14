@@ -17,6 +17,9 @@ default.
 
 ## What's new in v3.2.4
 
+- **Apple tutorial:** `web/apple.html` — a step-by-step iPhone/iPad guide for
+  the Shortcuts method (copy injector → Run JavaScript on Webpage → Share
+  Sheet → Always Allow) and the bookmark method, plus a troubleshooting table.
 - **Browser version, no extension:** `web/browser.html` on the Pages site — drag
   the bookmarklet into the bar, open anton.app, click once. The whole injector
   travels inline (no fetch, so ANTON's CSP cannot block it). Also ships a Safari

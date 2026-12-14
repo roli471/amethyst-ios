@@ -1,6 +1,9 @@
-**Amethyst v3.2.4** — no-extension browser version on Pages, Safari extension with page-world API access, plus the 3.2.3 win repair and 3.2.1 loot fixes.
+**Amethyst v3.2.4** — Apple tutorial + no-extension browser version on Pages, Safari extension with page-world API access, plus the 3.2.3 win repair and 3.2.1 loot fixes.
 
 ### New in 3.2.4
+- Apple tutorial: `apple.html` walks iPhone/iPad users through the Shortcuts
+  "Run JavaScript on Webpage" method and the bookmark method step by step,
+  with a copy button, a which-one table and a common-problems table.
 - Browser version, no extension: the Pages site now has `browser.html` — a
   draggable bookmarklet carrying the full injector inline, a Safari Shortcuts
   recipe for iPhone/iPad, an Android bookmark path, and a console paste with a
