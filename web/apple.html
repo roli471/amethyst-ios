@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apple tutorial — Amethyst for ANTON</title>
+<meta name="description" content="Step-by-step: run Amethyst on iPhone or iPad without an extension, using Safari Shortcuts or a bookmarklet.">
+<meta name="theme-color" content="#08060d">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 27 11l-4 15H9L5 11 16 3Z' fill='none' stroke='%23b18cff' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+  .tut-main { max-width: 860px; margin: 0 auto; padding: 0 18px 90px; }
+  .tut-main .hero { padding-bottom: 14px; }
+  .tut-main h2 { font-size: 22px; margin: 30px 0 10px; letter-spacing: -.01em; }
+  .tut-main h2 .tag { font: 700 10px var(--mono); letter-spacing: .12em; color: var(--accent2); border: 1px solid rgba(94,234,212,.35); background: rgba(94,234,212,.07); border-radius: 5px; padding: 2px 6px; vertical-align: 4px; margin-left: 8px; }
+  .tut-main h3 { font-size: 15px; margin: 22px 0 8px; }
+  .tut-main p, .tut-main li { color: var(--sub); font-size: 13.5px; line-height: 1.7; }
+  .tut-main b, .tut-main strong { color: var(--fg); }
+  .tut-main code { font: 11.5px var(--mono); background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; color: var(--fg); }
+  .phase { counter-reset: phase; margin: 14px 0 0; padding: 0; list-style: none; }
+  .phase > li {
+    counter-increment: phase; position: relative; margin: 0 0 12px; padding: 14px 16px 14px 54px;
+    border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.03);
+  }
+  .phase > li::before {
+    content: counter(phase); position: absolute; left: 15px; top: 14px;
+    width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center;
+    background: rgba(177,140,255,.16); border: 1px solid rgba(177,140,255,.35);
+    color: var(--accent); font: 700 12px var(--mono);
+  }
+  .phase > li b { display: block; color: var(--fg); font-size: 13.5px; margin-bottom: 2px; }
+  .phase > li p { margin: 0; font-size: 12.5px; }
+  .phase > li p + p { margin-top: 4px; }
+  .note { margin: 14px 0; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,209,102,.28); background: rgba(255,209,102,.06); }
+  .note b { color: #ffd166; }
+  .note p { margin: 0; font-size: 12.5px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 4px; }
+  .actions .btn { flex: 1; min-width: 160px; justify-content: center; }
+  .status { font: 11px var(--mono); color: var(--sub); min-height: 16px; margin-top: 6px; }
+  .method { margin-top: 34px; padding-top: 6px; border-top: 1px solid var(--line); }
+  table.trouble { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  table.trouble th, table.trouble td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); font-size: 12.5px; vertical-align: top; }
+  table.trouble th { color: var(--fg); font-weight: 600; }
+  table.trouble td { color: var(--sub); }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 8px); padding: 9px 14px; border-radius: 9px; background: rgba(12,9,18,.96); border: 1px solid var(--line); font-size: 12px; opacity: 0; pointer-events: none; transition: .22s; z-index: 50; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  @media (max-width: 640px) {
+    .phase > li { padding: 12px 12px 12px 46px; }
+    .phase > li::before { left: 11px; top: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar scrolled">
+  <div class="wrap">
+    <a class="logo" href="index.html">
+      <span class="mark">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M16 3.2 27 11l-4.1 15.4H9.1L5 11 16 3.2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M5.2 11.2h21.6M16 3.5 11.4 26.2M16 3.5l4.6 22.7" stroke="currentColor" stroke-width="1" opacity=".55"/>
+        </svg>
+      </span>
+      <span class="name">AMETHYST<em> //</em><span class="sub">apple</span></span>
+    </a>
+    <nav class="nav">
+      <a href="index.html">Home</a>
+      <a href="browser.html">Browser</a>
+      <a href="apple.html" class="active">Apple guide</a>
+      <a href="demo.html">Demo</a>
+      <a class="btn sm" href="https://anton.app/" target="_blank" rel="noopener">Open ANTON</a>
+    </nav>
+  </div>
+</header>
+
+<main class="tut-main">
+  <section class="hero">
+    <span class="eyebrow"><i></i> apple · iphone · ipad · no extension</span>
+    <h1 style="font-size:clamp(28px,5vw,44px)">Run Amethyst on <span class="accent">iPhone or iPad</span></h1>
+    <p class="lead" style="max-width:640px">
+      Two ways, both without an extension: the <b>Shortcuts</b> method is the reliable one,
+      the <b>bookmark</b> method is the fast one. You only need Safari and the Shortcuts app.
+    </p>
+  </section>
+
+  <div class="note">
+    <b>Before you start</b>
+    <p>Open <a href="https://anton.app/" target="_blank" rel="noopener" style="color:var(--accent)">anton.app</a>
+    in Safari and log in once. The panel lives in that tab; it cannot be added from this page
+    because Safari keeps every site in its own sandbox.</p>
+  </div>
+
+  <section class="method" style="border-top:0;margin-top:8px">
+    <h2>Method A — Shortcuts <span class="tag">recommended</span></h2>
+    <p>Shortcuts can run JavaScript on the page you are looking at. It survives Safari
+    restarts and works the same on iOS 16, 17 and 18.</p>
+
+    <ol class="phase">
+      <li>
+        <b>Copy the injector</b>
+        <p>Tap the button below. It copies the whole script to the clipboard.</p>
+        <div class="actions">
+          <button class="btn sm primary" id="copy-js">Copy injector</button>
+          <a class="btn sm" href="dist/amethyst.user.js" download>Download .js</a>
+        </div>
+        <div class="status" id="status">loading…</div>
+      </li>
+      <li>
+        <b>Open Shortcuts and create one</b>
+        <p>Shortcuts app → <b>+</b> (top right) → <b>Add Action</b> → search
+        <code>Run JavaScript on Webpage</code> → tap it.</p>
+        <p>If you cannot find it: it is under the <b>Web</b> category, and needs iOS 15 or newer.</p>
+      </li>
+      <li>
+        <b>Paste the script</b>
+        <p>Tap the code field inside the action (it shows a placeholder like
+        <code>document.title</code>), select everything, paste. The field will look like a wall
+        of code — that is correct.</p>
+      </li>
+      <li>
+        <b>Name it and allow scripts</b>
+        <p>Tap the shortcut name at the top, rename it <b>Amethyst</b>.</p>
+        <p>Then go to <b>Settings → Shortcuts → Advanced</b> and turn on
+        <b>Allow Running Scripts</b>. Without this the shortcut refuses to run.</p>
+      </li>
+      <li>
+        <b>Make it appear in the Share Sheet</b>
+        <p>Tap the shortcut's <b>ⓘ</b> (or the share icon) → enable <b>Show in Share Sheet</b>.
+        Under <b>Receive</b>, allow <b>URLs</b> and <b>Safari web pages</b>.</p>
+      </li>
+      <li>
+        <b>Run it on ANTON</b>
+        <p>Open <b>anton.app</b> in Safari and log in. Tap <b>Share</b> (the square with the
+        arrow) → scroll the app list → <b>Amethyst</b>.</p>
+        <p>The first time, Safari asks <b>“Allow Amethyst to run JavaScript on this page?”</b>
+        → tap <b>Always Allow</b>. Wait one or two seconds.</p>
+      </li>
+      <li>
+        <b>Open the panel</b>
+        <p>A small gem bubble appears at the bottom-right of the page. Tap it — the full
+        panel opens. Tap again to close, drag it by the grip.</p>
+        <p>On the next lesson page, run <b>Share → Amethyst</b> again. Safari cannot auto-run
+        a shortcut on every page load; the extension build can.</p>
+      </li>
+    </ol>
+
+    <div class="note">
+      <b>If the paste is slow</b>
+      <p>The script is about 260 KB, so the Shortcuts editor may take a few seconds and the
+      keyboard may lag while pasting. Keep the screen awake and paste once — do not tap
+      repeatedly.</p>
+    </div>
+  </section>
+
+  <section class="method">
+    <h2>Method B — Bookmark <span class="tag">fast</span></h2>
+    <p>Works on iPhone, iPad and Mac. The whole script lives inside the bookmark, so it
+    also works offline after the first load.</p>
+
+    <ol class="phase">
+      <li>
+        <b>Copy the bookmarklet</b>
+        <p>Tap the button. It copies a <code>javascript:</code> link.</p>
+        <div class="actions">
+          <button class="btn sm primary" id="copy-bm">Copy bookmarklet</button>
+          <a class="btn sm" href="browser.html">Open browser version</a>
+        </div>
+      </li>
+      <li>
+        <b>Bookmark anton.app</b>
+        <p>Open <b>anton.app</b> in Safari → <b>Share</b> → <b>Add Bookmark</b> →
+        name it <b>Amethyst</b> → Save.</p>
+      </li>
+      <li>
+        <b>Replace its address</b>
+        <p>Open <b>Bookmarks</b> (the book icon) → <b>Edit</b> → tap the Amethyst bookmark →
+        clear the <b>Address</b> field → paste → Done.</p>
+      </li>
+      <li>
+        <b>Run it</b>
+        <p>Open <b>anton.app</b>, tap the address bar, type <b>Amethyst</b> and tap the
+        bookmark. The gem bubble appears in a second.</p>
+      </li>
+    </ol>
+
+    <div class="note">
+      <b>Bookmark not running?</b>
+      <p>Make sure the address starts with <code>javascript:</code> and Safari did not turn it
+      into a search. If the bookmark was synced from a Mac, edit it once on the iPhone —
+      iCloud sometimes splits long addresses.</p>
+    </div>
+  </section>
+
+  <section class="method">
+    <h2>Which one should I use?</h2>
+    <table class="trouble">
+      <tr><th>Shortcuts</th><td>Best for lessons. Runs from the Share Sheet on any page, no bookmark editing, survives Safari updates.</td></tr>
+      <tr><th>Bookmark</th><td>Fastest to set up and to fire. Great on iPad and Mac; on iPhone the address bar search is fiddly.</td></tr>
+      <tr><th>Extension</th><td>Fully automatic — loads the panel on every page with no tap. If you want that, use the Safari extension build from the <a href="index.html#install" style="color:var(--accent)">install section</a>.</td></tr>
+    </table>
+  </section>
+
+  <section class="method">
+    <h2>Common problems</h2>
+    <table class="trouble">
+      <tr><th>No “Run JavaScript on Webpage” action</th><td>Update iOS to 15+. On iOS 16/17 it lives under <b>Web</b> in the action search. Restart the Shortcuts app after updating.</td></tr>
+      <tr><th>“Allow Running Scripts” toggle missing</th><td><b>Settings → Shortcuts → Advanced</b>. On iOS 16 it is inside the Shortcuts app → <b>Settings</b> tab, not the system Settings app.</td></tr>
+      <tr><th>Shortcut does nothing</th><td>It must run on an <b>anton.app</b> tab, not on this site. Check the Share Sheet is sending the page URL, and that the shortcut has <b>Show in Share Sheet</b> on.</td></tr>
+      <tr><th>“Not allowed to run JavaScript”</th><td>Turn on <b>Allow Running Scripts</b>, then run it again and answer <b>Always Allow</b> on the Safari prompt.</td></tr>
+      <tr><th>Gem bubble missing</th><td>Wait two seconds and scroll — the bubble sits bottom-right. If the page reloaded, run the shortcut again. Check you are logged in.</td></tr>
+      <tr><th>Panel closes when the page changes</th><td>Expected without an extension: each new page needs one more <b>Share → Amethyst</b> (or bookmark) tap.</td></tr>
+      <tr><th>Bookmark pasted as text</th><td>Safari stripped the scheme. Paste again, starting exactly with <code>javascript:</code>, and save without visiting it.</td></tr>
+      <tr><th>iPad keyboard hides the code field</th><td>Tap the field first, then use the keyboard's paste. Rotate to landscape if the action card is cramped.</td></tr>
+    </table>
+  </section>
+
+  <section class="method">
+    <h2>What you get</h2>
+    <p>Same panel as every other build: answer key, highlight, autopilot with 3-star
+    verification, instant <b>Win 3★</b>, coins and cosmetics, games, themes, stream-proof
+    options. Everything runs on the device — no proxy, no certificate, no server.</p>
+    <div class="actions">
+      <a class="btn primary" href="https://anton.app/" target="_blank" rel="noopener">Open ANTON</a>
+      <a class="btn" href="browser.html">Browser version</a>
+      <a class="btn" href="index.html#install">Other installs</a>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var status = document.getElementById("status");
+  var js = "";
+  var bm = "";
+
+  function toast(text) {
+    var el = document.getElementById("toast");
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove("show"); }, 1900);
+  }
+
+  function copy(text, label) {
+    if (!text) { toast("still loading — try again"); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        function () { toast(label + " copied · " + Math.round(text.length / 1024) + " KB"); },
+        function () { toast("copy blocked — long-press and select all"); }
+      );
+    } else {
+      var area = document.createElement("textarea");
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand("copy"); toast(label + " copied"); }
+      catch (e) { toast("copy failed"); }
+      area.remove();
+    }
+  }
+
+  fetch("dist/amethyst.user.js", { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error("missing")); })
+    .then(function (code) {
+      js = code;
+      status.textContent = "injector ready · " + Math.round(js.length / 1024) + " KB";
+    })
+    .catch(function () { status.textContent = "injector missing — run node tools/build.mjs"; });
+
+  fetch("dist/bookmarklet.txt", { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error("missing")); })
+    .then(function (code) { bm = code.trim(); })
+    .catch(function () {});
+
+  document.getElementById("copy-js").onclick = function () { copy(js, "injector"); };
+  document.getElementById("copy-bm").onclick = function () { copy(bm, "bookmarklet"); };
+})();
+</script>
+</body>
+</html>
