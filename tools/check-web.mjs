@@ -42,12 +42,27 @@ for (const required of [
   "web/style.css",
   "extension/manifest.json",
   "extension/amethyst.js",
+  "extension/INSTALL.txt",
+  "extension/icons/icon16.png",
+  "extension/icons/icon32.png",
+  "extension/icons/icon48.png",
+  "extension/icons/icon128.png",
   "dist/amethyst.user.js",
   "dist/bookmarklet.txt",
   "ios/AntonCheat/AntonCheat.js"
 ]) {
   if (!existsSync(join(root, required))) fail("missing build output: " + required);
   else console.log("  ok   " + required);
+}
+
+/* the manifest must point at files that exist in the loaded folder */
+const manifest = JSON.parse(readFileSync(join(root, "extension/manifest.json"), "utf8"));
+if (manifest.manifest_version !== 3) fail("extension manifest is not MV3");
+for (const file of [
+  ...Object.values(manifest.icons || {}),
+  ...(manifest.content_scripts || []).flatMap((cs) => cs.js || [])
+]) {
+  if (!existsSync(join(root, "extension", file))) fail("manifest references missing file: " + file);
 }
 
 console.log(failures ? `\n${failures} failure(s)` : "\nweb build clean");

@@ -1,0 +1,26 @@
+AMETHYST for ANTON — Chrome / Edge install
+==========================================
+
+This folder IS the extension. Do not pick its parent folder and do not try
+to load the .zip directly.
+
+1. Unzip the release download (amethyst-extension.zip) somewhere permanent.
+   You should see manifest.json, amethyst.js, icons/ and this file.
+2. Open chrome://extensions (or edge://extensions).
+3. Turn on "Developer mode" (top-right).
+4. Click "Load unpacked" and select the folder that contains manifest.json.
+5. Pin "Amethyst for ANTON" from the puzzle-piece menu.
+6. Open https://anton.app/ and wait a second. A small gem orb appears near the
+   bottom-right. Tap it; the panel opens.
+
+If Chrome refuses to load:
+- "Manifest file is missing or unreadable" — you picked the wrong folder or the
+  zip. Select the inner folder with manifest.json in it.
+- "This app is not available" from a store link — the extension is not on the
+  Chrome Web Store. Use Load unpacked above.
+- The extension loads but no panel appears — reload the anton.app tab. Check
+  chrome://extensions for an error card on Amethyst; open it and send the text.
+- anton.app is open in another Chromium profile — extensions are per-profile.
+
+Needs Chrome/Edge 111+ (the MAIN-world content script). Firefox and Safari do
+not support this Chrome manifest; use the userscript instead.

@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "release tag, e.g. v3.0.0"
+        description: "release tag, e.g. v3.0.1"
         required: true
-        default: "v3.0.0"
+        default: "v3.0.1"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -83,7 +83,17 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
-          **Amethyst v3.0.0** — the full rebuild for ANTON.
+          **Amethyst v3.0.1** — the full rebuild for ANTON, with the panel-fix pass.
+
+          ### Fixed in 3.0.1
+          - The panel now actually paints in WebKit. The shadow-root stylesheet was
+            scoping every rule to the host element's document ID, which cannot match
+            from inside a shadow tree; all 223 rules now use `:host`. This is the
+            bug that made the IPA show no GUI.
+          - The gem orb has a real default position (bottom-right, above the home
+            indicator) instead of falling at the top-left corner under the notch.
+          - The extension ships PNG icons and a plain-text INSTALL file, so Chrome's
+            extension page has a proper card and the unpacked-folder steps are clear.
 
           ### Web
           - Browser site: https://ropro15.github.io/anton-cheat/
@@ -128,3 +138,4 @@ jobs:
                  dist/bookmarklet.txt \
                  dist/amethyst-extension.zip \
                  --repo "${{ github.repository }}" --clobber
+

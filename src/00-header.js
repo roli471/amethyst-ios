@@ -8,8 +8,8 @@
  * Source is split under src/ and stitched into one file by tools/build.mjs.
  */
 
-var VERSION = "3.0.0";
-var BUILD_TAG = "amethyst.3";
+var VERSION = "3.0.1";
+var BUILD_TAG = "amethyst.3.1";
 
 if (window.__antonCheatLoaded) return;
 window.__antonCheatLoaded = true;
@@ -260,4 +260,5 @@ var ICONS = {
   check: '<svg viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.5 4.5L19 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   link: '<svg viewBox="0 0 24 24" fill="none"><path d="M10 13.5a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7L11.6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M14 10.5a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 0 0 5.7 5.7l1.2-1.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
 };
+
 

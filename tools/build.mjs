@@ -71,7 +71,7 @@ mkdirSync(join(root, "dist"), { recursive: true });
 const userscript = `// ==UserScript==
 // @name         Amethyst for ANTON
 // @namespace    llc.olltaterfx.amethyst
-// @version      3.0.0
+// @version      3.0.1
 // @description  On-device answer key, autopilot and score lab for anton.app
 // @match        https://anton.app/*
 // @match        https://*.anton.app/*
@@ -92,3 +92,4 @@ writeFileSync(join(root, "dist", "bookmarklet.txt"), bookmarklet, "utf8");
 console.log(`wrote dist\\bookmarklet.txt — ${(bookmarklet.length / 1024).toFixed(1)} KB`);
 
 console.log(`\nmodules: ${files.join("  ")}`);
+

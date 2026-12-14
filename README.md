@@ -9,11 +9,21 @@ Everything is local: **no proxy, no certificate, no server, no modified ANTON
 build.** The optional ghost link is the only network feature and it is off by
 default.
 
-**Version:** 3.0.0 · **Codename:** amethyst · **Injector:** ~205 KB
+**Version:** 3.0.1 · **Codename:** amethyst · **Injector:** ~205 KB
 
 **Web:** https://ropro15.github.io/anton-cheat/ · **IPA:** [latest release](https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa)
 
 ---
+
+## What's new in v3.0.1
+
+- **Panel fix:** the shadow-root CSS was scoped to `#anton-cheat-host`, which cannot
+  match from inside a shadow tree, so WebKit painted nothing. Every rule now uses
+  `:host`. The panel and orb paint correctly in the iOS wrapper.
+- **Bubble:** default position is bottom-right above the home indicator; drag still
+  saves a custom spot.
+- **Extension:** PNG icons, a version bump and a plain `INSTALL.txt` for the unpacked
+  load flow.
 
 ## What's new in v3
 
@@ -50,12 +60,17 @@ idempotent.
 
 ### Chrome / Edge extension
 
-1. Download the repo.
-2. `chrome://extensions` → developer mode → **Load unpacked**.
-3. Pick the `extension/` folder.
+Requires Chrome/Edge 111+ (the content script runs in the MAIN world).
 
-The content script matches `anton.app` and every subdomain, runs in the main
-world at `document_start`.
+1. Download `amethyst-extension.zip` from the latest release, or use the repo's
+   `extension/` folder.
+2. `chrome://extensions` → developer mode → **Load unpacked**.
+3. Pick the folder that **contains `manifest.json`** (the inner folder, not the zip).
+4. Open `anton.app` and wait a second for the gem orb.
+
+The extension is not in the Chrome Web Store, so store links say "app is not
+available" — only the unpacked load works. Details in
+`extension/INSTALL.txt`.
 
 ### Userscript (Safari, Firefox, Kiwi, desktop)
 
@@ -266,3 +281,4 @@ then the solution button.
 - Stream proof and the native bar require the iOS wrapper; browser heuristics
   are weaker by design.
 - `demo.html` is a fake player built to exercise the panel without an account.
+

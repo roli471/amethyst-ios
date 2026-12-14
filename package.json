@@ -1,1 +1,20 @@
-{"name":"anton-cheat","private":true,"type":"module","scripts":{"build":"node tools/build.mjs","test":"node tools/test.mjs"},"dependencies":{"eslint":"^8.57.1","jsdom":"^24.1.3"}}
+{
+  "name": "anton-cheat",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node tools/test.mjs",
+    "check:web": "node tools/check-web.mjs",
+    "icons": "node tools/make-icons.mjs",
+    "diag:webkit": "node tools/diag-webkit.mjs",
+    "diag:extension": "node tools/diag-extension.mjs"
+  },
+  "dependencies": {
+    "eslint": "^8.57.1",
+    "jsdom": "^24.1.3"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}

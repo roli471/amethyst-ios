@@ -91,7 +91,7 @@ console.log("amethyst harness");
     '<div class="exercise"><button class="answer">apples</button><button class="answer">bananas</button><button class="answer">cherries</button></div>'
   );
   const api = window.__amethyst;
-  check("boots", !!api && api.version === "3.0.0");
+  check("boots", !!api && /^3\.\d+\.\d+$/.test(api.version));
   const plan = api.analyze(slide);
   check("buttons trainer", plan.trainer === "buttons");
   check("buttons answer", plan.answer === "bananas", plan.answer);
