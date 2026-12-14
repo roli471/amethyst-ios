@@ -217,10 +217,12 @@ final class MainViewController: UIViewController {
 
     /// True when another device or service can see this screen. Classroom,
     /// QuickTime, AirPlay and ReplayKit all report through `isCaptured`;
-    /// mirrored sessions are added as a second signal.
+    /// mirrored sessions are added as a second signal where the SDK exposes it.
     private var screenIsCaptured: Bool {
         if UIScreen.main.isCaptured { return true }
-        if UIScreen.main.mirroredScreen != nil { return true }
+        if #available(iOS 18.0, *) {
+            if UIScreen.main.mirrored != nil { return true }
+        }
         return false
     }
 
