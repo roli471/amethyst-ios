@@ -1,6 +1,12 @@
 **Amethyst v3.2.4** — Safari extension with page-world API access, plus the 3.2.3 win repair and 3.2.1 loot fixes.
 
 ### New in 3.2.4
+- Browser version, no extension: the Pages site now has `browser.html` — a
+  draggable bookmarklet carrying the full injector inline, a Safari Shortcuts
+  recipe for iPhone/iPad, an Android bookmark path, and a console paste with a
+  "test it on this page" button. Nothing installs and nothing is fetched; ANTON
+  allows inline scripts (`script-src 'unsafe-inline'`), so the bookmarklet runs
+  inside the anton.app tab with full page-world access.
 - Safari extension: `amethyst-safari.zip` is the raw extension,
   `AmethystSafari-mac.app.zip` is an unsigned macOS app and
   `AmethystSafari-ios.ipa` is an unsigned iOS/iPadOS app. Enable it in
@@ -61,6 +67,7 @@
 
 ### Web
 - Browser site: https://ropro15.github.io/anton-cheat/
+- Browser version (no extension): https://ropro15.github.io/anton-cheat/browser.html — bookmarklet, Shortcuts, console paste.
 - Chrome / Edge extension: download `amethyst-extension.zip`, unzip, load the folder unpacked.
 - Safari: `AmethystSafari-mac.app.zip` (unsigned app) or `AmethystSafari-ios.ipa`; enable in Safari > Settings > Extensions. Raw bundle: `amethyst-safari.zip`.
 - Userscript: `amethyst.user.js` (Userscripts, Stay, Tampermonkey, Violentmonkey).

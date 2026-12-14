@@ -57,6 +57,7 @@ button { font: inherit; color: inherit; }
   border: 1px solid transparent; transition: all .16s;
 }
 .nav a:hover { color: var(--fg); background: rgba(255,255,255,.045); border-color: var(--line); }
+.nav a.active { color: var(--fg); background: rgba(255,255,255,.07); border-color: var(--line); }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   height: 38px; padding: 0 16px; border-radius: 10px;

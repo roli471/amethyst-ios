@@ -17,6 +17,11 @@ default.
 
 ## What's new in v3.2.4
 
+- **Browser version, no extension:** `web/browser.html` on the Pages site — drag
+  the bookmarklet into the bar, open anton.app, click once. The whole injector
+  travels inline (no fetch, so ANTON's CSP cannot block it). Also ships a Safari
+  Shortcuts recipe for iPhone/iPad, an Android bookmark path, a console paste
+  and a "test it on this page" button.
 - **Safari extension:** `safari/` is a complete web-extension source — manifest,
   toolbar popup, isolated-world bridge and a generated `boot.js` that injects
   the injector into the page world at document start. Safari content scripts
@@ -141,6 +146,23 @@ Direct: <https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCh
 The injector runs at `documentStart` and re-runs after navigation. It is
 idempotent.
 
+### Safari extension (macOS + iOS/iPadOS)
+
+The Safari build is the same injector, loaded by Safari. Safari content
+scripts are isolated from the page, so the extension's `boot.js` injects the
+injector into the page world at `document_start` — the panel then has the same
+`window.app` / `window.log` / level-player access as the iOS wrapper.
+
+- macOS: `AmethystSafari-mac.app.zip` → Applications → open once →
+  Safari → Settings → Developer → **Allow unsigned extensions** →
+  Settings → Extensions → Amethyst.
+- iOS/iPadOS: `AmethystSafari-ios.ipa` → sideload → open once →
+  Settings → Safari → Extensions → Amethyst → allow on anton.app.
+- Raw bundle (convert yourself): `amethyst-safari.zip`.
+
+Toolbar button: Panel, Win 3★, Coins, Solve, Reload app. Details in
+`safari/INSTALL.txt`.
+
 ### Chrome / Edge extension
 
 Requires Chrome/Edge 111+ (the content script runs in the MAIN world).
@@ -166,6 +188,7 @@ The static site deploys from `web/` through `.github/workflows/pages.yml`.
 Open the Pages URL on any device:
 
 - `index.html` — landing
+- `browser.html` — no-extension browser version (bookmarklet, Shortcuts, console)
 - `play.html` — ANTON frame + injection paths + bookmarklet
 - `remote.html` — ghost-link receiver
 - `demo.html` — fake lesson, real panel
@@ -308,9 +331,14 @@ Commands: solve, check, type, next, highlight, ghost, slow.
 
 ```bash
 npm install
-node tools/build.mjs      # stitch src/ → iOS, web, extension, userscript, bookmarklet
-node tools/test.mjs       # jsdom harness: extraction, options, solve, UI tabs
+node tools/build.mjs          # stitch src/ → iOS, web, extension, userscript, bookmarklet
+node tools/build-safari.mjs   # safari/ + web bundle → dist/amethyst-safari + zip
+node tools/test.mjs           # jsdom harness: extraction, options, solve, UI, safari boot
 ```
+
+On macOS the CI converts the Safari bundle with
+`xcrun safari-web-extension-converter` into an unsigned macOS `.app` and an
+unsigned iOS `.ipa` (`.github/workflows/safari.yml`).
 
 `src/` is the source of truth:
 

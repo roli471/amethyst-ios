@@ -28,7 +28,7 @@ for (const page of pages) {
   const links = [...html.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
   for (const link of links) {
     if (/^(https?:|data:|javascript:|#)/.test(link)) continue;
-    const clean = link.split("?")[0];
+    const clean = link.split("?")[0].split("#")[0];
     // Pages stages web/ → site root and dist/ → site root/dist, so a dist/ link
     // resolves against the repo root, not against web/.
     const target = clean.startsWith("dist/") ? join(root, clean) : join(web, clean);

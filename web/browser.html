@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Browser version — Amethyst for ANTON</title>
+<meta name="description" content="Run Amethyst in Safari, Chrome or Edge without installing an extension: a bookmarklet, a Shortcuts script, or a console paste. Hosted on GitHub Pages.">
+<meta name="theme-color" content="#08060d">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 27 11l-4 15H9L5 11 16 3Z' fill='none' stroke='%23b18cff' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+  .browser-main { max-width: 1060px; margin: 0 auto; padding: 0 18px 80px; }
+  .drop-card { padding: 26px; text-align: center; }
+  .drop-card h2 { margin: 0 0 8px; font-size: 22px; }
+  .drop-card p { margin: 0 auto 18px; max-width: 560px; color: var(--sub); font-size: 13.5px; line-height: 1.6; }
+  .drag {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    min-width: 260px; height: 58px; padding: 0 26px;
+    border-radius: 14px; border: 1px dashed rgba(177,140,255,.65);
+    background: linear-gradient(180deg, rgba(177,140,255,.18), rgba(177,140,255,.08));
+    color: var(--fg); font-size: 15px; font-weight: 700; letter-spacing: .02em;
+    cursor: grab; user-select: none; text-decoration: none;
+    box-shadow: 0 10px 40px rgba(177,140,255,.18);
+  }
+  .drag:hover { border-style: solid; background: rgba(177,140,255,.2); }
+  .drag:active { cursor: grabbing; transform: translateY(1px); }
+  .drag small { display: block; font-size: 10.5px; font-weight: 500; color: var(--sub); letter-spacing: .04em; }
+  .drag .gem { font-size: 22px; }
+  .drop-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+  .statusline { margin-top: 14px; font: 11px var(--mono); color: var(--sub); min-height: 15px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+  .two .card { padding: 20px; }
+  .two h3 { margin: 0 0 4px; font-size: 15px; }
+  .two .badge { margin-bottom: 10px; }
+  .steps { margin: 10px 0 0; padding: 0; list-style: none; counter-reset: step; }
+  .steps li {
+    counter-increment: step; position: relative; padding: 7px 0 7px 34px;
+    color: var(--sub); font-size: 12.5px; line-height: 1.55;
+    border-bottom: 1px solid rgba(255,255,255,.05);
+  }
+  .steps li:last-child { border-bottom: 0; }
+  .steps li::before {
+    content: counter(step); position: absolute; left: 0; top: 7px;
+    width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center;
+    background: rgba(177,140,255,.14); border: 1px solid rgba(177,140,255,.3);
+    color: var(--accent); font: 700 11px var(--mono);
+  }
+  .steps b { color: var(--fg); }
+  .copy-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .copy-row .btn { flex: 1; min-width: 150px; justify-content: center; }
+  .callout { margin-top: 16px; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.03); }
+  .callout h3 { margin: 0 0 6px; font-size: 14px; }
+  .callout p { margin: 0; color: var(--sub); font-size: 12.5px; line-height: 1.6; }
+  code.inline { font: 11.5px var(--mono); background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; color: var(--fg); }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 8px); padding: 9px 14px; border-radius: 9px; background: rgba(12,9,18,.96); border: 1px solid var(--line); font-size: 12px; opacity: 0; pointer-events: none; transition: .22s; z-index: 50; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } .drop-card { padding: 20px 14px; } }
+</style>
+</head>
+<body>
+
+<header class="topbar scrolled">
+  <div class="wrap">
+    <a class="logo" href="index.html">
+      <span class="mark">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M16 3.2 27 11l-4.1 15.4H9.1L5 11 16 3.2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M5.2 11.2h21.6M16 3.5 11.4 26.2M16 3.5l4.6 22.7" stroke="currentColor" stroke-width="1" opacity=".55"/>
+        </svg>
+      </span>
+      <span class="name">AMETHYST<em> //</em><span class="sub">browser</span></span>
+    </a>
+    <nav class="nav">
+      <a href="index.html">Home</a>
+      <a href="browser.html" class="active">Browser</a>
+      <a href="play.html">Player</a>
+      <a href="demo.html">Demo</a>
+      <a href="remote.html">Remote</a>
+      <a class="btn sm" href="https://anton.app/" target="_blank" rel="noopener">Open ANTON</a>
+    </nav>
+  </div>
+</header>
+
+<main class="browser-main">
+  <section class="hero" style="padding-bottom:18px">
+    <span class="eyebrow"><i></i> browser version · no extension · no ipa</span>
+    <h1 style="font-size:clamp(30px,5vw,52px)">One bookmark. <span class="accent">Full panel.</span></h1>
+    <p class="lead" style="max-width:620px">
+      The injector runs from a bookmarklet, a Shortcuts script or a console paste.
+      Nothing installs, nothing phones home, and the panel gets the same
+      <code class="inline">window.app</code> / level-player access as the iOS wrapper.
+    </p>
+  </section>
+
+  <section class="card drop-card">
+    <h2 id="drop-title">Drag me to the bookmarks bar</h2>
+    <p>Desktop Safari, Chrome, Edge or Firefox. Then open <b>anton.app</b> and click the bookmark once.</p>
+    <a class="drag" id="bookmarklet" href="#" draggable="true" title="Drag to the bookmarks bar">
+      <span class="gem">✦</span>
+      <span>AMETHYST<small>click or drag · loads the panel</small></span>
+    </a>
+    <div class="drop-actions">
+      <button class="btn sm" id="copy-bm">Copy bookmarklet</button>
+      <a class="btn sm" href="dist/amethyst.user.js" download>Download injector.js</a>
+      <a class="btn sm primary" href="https://anton.app/" target="_blank" rel="noopener">Open ANTON</a>
+    </div>
+    <div class="statusline" id="status">loading the bookmarklet…</div>
+  </section>
+
+  <div class="two">
+    <article class="card">
+      <span class="badge on">recommended · iphone / ipad</span>
+      <h3>Safari Shortcuts script</h3>
+      <p style="margin:0;color:var(--sub);font-size:12.5px;line-height:1.6">
+        No extension, no app install. Shortcuts runs JavaScript on the open page.
+      </p>
+      <ol class="steps">
+        <li>Open <b>Shortcuts</b> → <b>+</b> → add action <b>Run JavaScript on Webpage</b>.</li>
+        <li>Tap the action, paste the injector (button below), and name the shortcut <b>Amethyst</b>.</li>
+        <li>In Shortcuts settings enable <b>Allow Running Scripts</b> (Advanced).</li>
+        <li>Open <b>anton.app</b> in Safari → Share → <b>Amethyst</b> → allow on the domain.</li>
+      </ol>
+      <div class="copy-row">
+        <button class="btn sm primary" id="copy-js">Copy injector</button>
+        <a class="btn sm" href="dist/amethyst.user.js" download>Download .js</a>
+      </div>
+    </article>
+
+    <article class="card">
+      <span class="badge">android · chrome / kiwi</span>
+      <h3>Bookmark or userscript</h3>
+      <p style="margin:0;color:var(--sub);font-size:12.5px;line-height:1.6">
+        Chrome for Android has no bookmarks bar, but a bookmark can still carry the script.
+      </p>
+      <ol class="steps">
+        <li>Bookmark <b>anton.app</b>, then edit the bookmark and paste the copied bookmarklet as its address.</li>
+        <li>Open <b>anton.app</b> and select the bookmark from the address bar.</li>
+        <li>Kiwi or Firefox: install <b>Violentmonkey</b> and add <code class="inline">amethyst.user.js</code> instead.</li>
+      </ol>
+      <div class="copy-row">
+        <button class="btn sm" id="copy-bm2">Copy bookmarklet</button>
+        <a class="btn sm" href="dist/amethyst.user.js">Userscript</a>
+      </div>
+    </article>
+  </div>
+
+  <article class="callout">
+    <h3>Desktop console paste (fastest)</h3>
+    <p>
+      On anton.app press <code class="inline">F12</code> / <code class="inline">⌥⌘I</code>, open Console,
+      paste the injector, Enter. Same result, no bookmark needed. Safari: enable the Develop menu first.
+    </p>
+    <div class="copy-row">
+      <button class="btn sm" id="copy-js2">Copy injector</button>
+      <button class="btn sm" id="test-here">Test it on this page</button>
+    </div>
+  </article>
+
+  <article class="callout">
+    <h3>Why this works without an extension</h3>
+    <p>
+      A page cannot reach inside anton.app from another origin, so the script must run
+      <b>inside</b> the anton.app tab. A bookmarklet is an inline script: the browser runs it
+      in the current page, and ANTON's CSP already allows inline scripts
+      (<code class="inline">script-src 'unsafe-inline'</code>). The whole 260 KB injector travels
+      inside the bookmark, so nothing is fetched and nothing can be blocked.
+      The same file is the userscript and the iOS wrapper payload.
+    </p>
+  </article>
+
+  <article class="callout">
+    <h3>Want it automatic?</h3>
+    <p>
+      The <a href="index.html#install" style="color:var(--accent)">install section</a> has the
+      iOS wrapper, the Chrome/Edge extension and the Safari extension. Those load the same
+      injector at document start, so there is no click per page.
+    </p>
+  </article>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var status = document.getElementById("status");
+  var bm = "";
+  var js = "";
+
+  function toast(text) {
+    var el = document.getElementById("toast");
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove("show"); }, 1900);
+  }
+
+  function copy(text, label) {
+    if (!text) { toast("nothing loaded yet"); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        function () { toast(label + " copied"); },
+        function () { toast("copy blocked — long-press the button"); }
+      );
+    } else {
+      var area = document.createElement("textarea");
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand("copy"); toast(label + " copied"); }
+      catch (e) { toast("copy failed"); }
+      area.remove();
+    }
+  }
+
+  fetch("dist/bookmarklet.txt", { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error("missing")); })
+    .then(function (code) {
+      bm = code.trim();
+      var link = document.getElementById("bookmarklet");
+      link.href = bm;
+      status.textContent = "bookmarklet ready · " + Math.round(bm.length / 1024) + " KB · inline, no network";
+      link.addEventListener("click", function (e) {
+        e.preventDefault();
+        copy(bm, "bookmarklet");
+        toast("copied — drag or paste it into bookmarks");
+      });
+    })
+    .catch(function () {
+      status.textContent = "bookmarklet missing — run node tools/build.mjs";
+    });
+
+  fetch("dist/amethyst.user.js", { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error("missing")); })
+    .then(function (code) {
+      js = code;
+      status.textContent = status.textContent.indexOf("ready") === -1
+        ? "injector ready · " + Math.round(js.length / 1024) + " KB"
+        : status.textContent;
+    })
+    .catch(function () {});
+
+  document.getElementById("copy-bm").onclick = function () { copy(bm, "bookmarklet"); };
+  document.getElementById("copy-bm2").onclick = function () { copy(bm, "bookmarklet"); };
+  document.getElementById("copy-js").onclick = function () { copy(js, "injector"); };
+  document.getElementById("copy-js2").onclick = function () { copy(js, "injector"); };
+  document.getElementById("test-here").onclick = function () {
+    if (!js) { toast("injector still loading"); return; }
+    try {
+      (0, eval)(js);
+      toast("booted on this page — look for the gem");
+    } catch (e) {
+      toast("boot failed: " + e.message);
+    }
+  };
+})();
+</script>
+</body>
+</html>
