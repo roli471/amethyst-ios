@@ -9,7 +9,7 @@ Everything is local: **no proxy, no certificate, no server, no modified ANTON
 build.** The optional ghost link is the only network feature and it is off by
 default.
 
-**Version:** 3.2.1 · **Codename:** amethyst · **Injector:** ~243 KB
+**Version:** 3.2.1 · **Codename:** amethyst · **Injector:** ~256 KB
 
 **Web:** https://ropro15.github.io/anton-cheat/ · **IPA:** [latest release](https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa)
 
@@ -17,15 +17,28 @@ default.
 
 ## What's new in v3.2.1
 
-- **Lessons actually win now:** the old Finish button called `lp.finish()` and the
-  slow-complete run called `showGreen()` + `playNextSlide()`. Both jump the lesson
-  to the end without green checks, which ANTON scores as a failed attempt — the
-  level completes, no stars drop. Both paths are gone.
+- **Coins actually stick:** the wallet patch now rewrites storage on the way
+  in (`Storage.prototype.setItem`), handles string bodies in fetch and XHR
+  (ANTON's API sends JSON strings, which the old object-only patch ignored),
+  resolves coin keys nested under generic names, covers scalar keys like
+  `user.coins`, and treats `content.anton.app` and `apis.anton.app` traffic as
+  wallet traffic. Persist runs on every page, not only inside games.
+- **Cosmetics actually unlock:** the wardrobe walker now runs on every storage
+  key, follows generic `profile`/`user` wrappers, flips `owned`/`unlocked`/
+  `locked`, zeroes price fields, stamps acquisition times and fills owned-id
+  arrays with catalog ids. It no longer requires “cosmetic” in the storage key.
+- **Reload app button:** wallet values already loaded in memory are stale until
+  the app reads storage again — one tap writes the patched values and reloads.
+- **Lessons actually win now:** the old Finish button called `lp.finish()` and
+  the slow-complete run called `showGreen()` + `playNextSlide()`. Both jump the
+  lesson to the end without green checks, which ANTON scores as a failed
+  attempt — the level completes, no stars drop. Both paths are gone.
 - **3-star mode is the default:** every slide is answered for real, checked, and
   verified against the progress bar. A red dot triggers Retry and the slide is
   re-answered instead of continuing. No solution button, no force skip.
-- **Win button drives the real loop:** it turns on auto mode + 3-star, clears the
-  pilot clock and lets the solver finish the lesson the same way a person would.
+- **Win button drives the real loop:** it turns on auto mode + 3-star, clears
+  the pilot clock and lets the solver finish the lesson the same way a person
+  would.
 - **Auto-advance honours 3-star:** with only automatic advance enabled it still
   fills the answers first, so a check never fires on an empty slide.
 - **Slow complete is star-safe:** it now paces the real solver (`slowSeconds`

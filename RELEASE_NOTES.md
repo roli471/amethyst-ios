@@ -1,6 +1,17 @@
-**Amethyst v3.2.1** — lessons win for real, 3-star safe.
+**Amethyst v3.2.1** — lessons win for real, coins and cosmetics stick.
 
 ### Fixes in 3.2.1
+- Coins stick: storage writes are rewritten on the way in
+  (`Storage.prototype.setItem`), fetch/XHR string bodies are parsed and patched
+  (ANTON returns JSON strings, the old object-only patch ignored them), coin
+  keys nested under generic names and scalar keys like `user.coins` are
+  covered, and the persist tick runs on every page instead of games only.
+- Cosmetics unlock: the wardrobe walker runs on every storage key, follows
+  generic `profile`/`user` wrappers, flips owned/unlocked and locked flags,
+  zeroes prices, stamps purchase times and fills owned-id arrays with catalog
+  ids. It no longer requires "cosmetic" in the storage key.
+- Reload app button in Loot lab: values already loaded in memory stay stale
+  until the app reads storage again; one tap writes and reloads.
 - The Finish button used to call `lp.finish()` and slow-complete used to call
   `showGreen()` + `playNextSlide()`. Both end the lesson with no green checks,
   which ANTON scores as a failed attempt: the level completes, zero stars. Both
@@ -43,5 +54,3 @@
 - `AntonCheat-ios.ipa` is unsigned. Sideload with AltStore, Sideloadly or TrollStore.
 - Five quick taps on the title bar toggles the AMETHYST panel; a single tap opens navigation.
 - Stream proof hides the panel and native chrome on UIKit capture (Classroom, QuickTime, AirPlay, ReplayKit) and covers the app-switcher snapshot.
-
-If you only want the userscript, grab it below — no IPA needed.

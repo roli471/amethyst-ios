@@ -1009,6 +1009,22 @@ function onSettingChange(key) {
     case "lootDisplay":
       paintLootHud();
       break;
+    case "lootPersist":
+    case "patchResponses":
+      if (s.lootPersist || s.patchResponses) {
+        installLootPatch();
+        installUnlockPatch();
+        installStorageGuard();
+        if (s.lootPersist) lootApply(coinTarget(), true);
+      }
+      break;
+    case "unlockCosmetics":
+      if (s.unlockCosmetics) {
+        installUnlockPatch();
+        installStorageGuard();
+        unlockEverything(false);
+      }
+      break;
     case "largeAnswer":
     case "answerMono":
     case "answerGlow":
@@ -1617,6 +1633,10 @@ function renderLoot() {
   unlock.innerHTML = icon("loot") + "<span>Unlock cosmetics</span>";
   on(unlock, "click", unlockCosmetics);
   grid.appendChild(unlock);
+  var reload = h("button", "btn");
+  reload.innerHTML = icon("bolt") + "<span>Reload app</span>";
+  on(reload, "click", appReload);
+  grid.appendChild(reload);
   scroll.appendChild(grid);
 
   addField(scroll, "coinValue", "Coin value", "Written into every scanned numeric field, re-applied every few seconds.", { type: "number", number: true });
@@ -1637,10 +1657,11 @@ function renderLoot() {
   note.textContent =
     "1. scan walks localStorage, sessionStorage, then live app objects.\n" +
     "2. coin-like keys: coin, gem, credit, gold, token, boost, streak.\n" +
-    "3. set coins writes numbers in place AND saves JSON back to storage.\n" +
-    "4. persist keeps re-applying every few seconds while the app runs.\n" +
-    "5. wallet traffic patch inflates wallet responses and zeroes shop prices.\n" +
-    "6. unlock flips owned/unlocked booleans and zeroes cosmetic prices.\n" +
+    "3. set coins writes numbers in place, saves JSON back, and guards every storage write the app makes.\n" +
+    "4. persist keeps re-applying every few seconds on every page while the app runs.\n" +
+    "5. traffic patch rewrites JSON-string fetch/XHR responses from apis.anton.app: coins never drop.\n" +
+    "6. unlock walks every storage key: owned/unlocked flags on, locked off, prices zero, owned lists filled.\n" +
+    "7. reload app makes the app read the patched storage back into memory.\n" +
     "7. nothing is sent anywhere; all of it is local page state.";
   scroll.appendChild(note);
 

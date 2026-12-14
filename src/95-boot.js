@@ -6,13 +6,14 @@ function gameTick() {
   var now = Date.now();
   if (now - gameTickClock < 1200) return;
   gameTickClock = now;
+  /* wallet/wardrobe persistence must run on every page, not only in games */
+  lootAutoTick();
   var g = detectGame();
   if (!g) {
     if (els.hud) els.hud.style.display = "none";
     return;
   }
   maybeAutoRetry();
-  lootAutoTick();
   if (els.hud) {
     els.hud.style.display = state.settings.gameHud ? "" : "none";
     els.hud.textContent = g.title + " · " + (g.lastValue != null ? g.lastValue : "—");
@@ -31,9 +32,10 @@ function bootSync() {
   syncControls();
   paintClock();
   paintMainAnswer();
-  if (state.settings.patchResponses) {
+  if (state.settings.patchResponses || state.settings.lootPersist || state.settings.unlockCosmetics) {
     installLootPatch();
     installUnlockPatch();
+    installStorageGuard();
   }
   if (state.settings.showVersion) {
     var meta = root.querySelector(".rail-foot .mini");
@@ -117,6 +119,10 @@ window.__amethyst = {
   lootApply: lootApply,
   lootSet: lootSetValue,
   unlock: unlockCosmetics,
+  unlockAll: unlockEverything,
+  bumpCoins: bumpCoins,
+  storageGuard: installStorageGuard,
+  reloadApp: appReload,
   panelSize: applyPanelSize,
   panelReset: resetPanelSize,
   dock: dockPanel,

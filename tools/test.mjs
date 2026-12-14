@@ -241,11 +241,41 @@ console.log("amethyst harness");
   await ready(dom);
   const api = window.__amethyst;
   window.localStorage.setItem("anton-profile", JSON.stringify({ wallet: { coins: 12, gems: 3 } }));
-  const applied = api.lootApply(5000);
+  const guarded = JSON.parse(window.localStorage.getItem("anton-profile"));
+  check("storage guard inflates app writes", guarded.wallet.coins === 999999,
+    String(guarded.wallet.coins));
+  const applied = api.lootApply(2000000);
   check("loot applies fields", applied >= 2, String(applied));
   const saved = JSON.parse(window.localStorage.getItem("anton-profile"));
-  check("loot writes coins back", saved.wallet.coins === 5000, String(saved.wallet.coins));
-  check("loot writes gems back", saved.wallet.gems === 5000, String(saved.wallet.gems));
+  check("loot writes coins back", saved.wallet.coins === 2000000, String(saved.wallet.coins));
+  check("loot writes gems back", saved.wallet.gems === 2000000, String(saved.wallet.gems));
+
+  /* wardrobe nested under a generic profile key: unlock flips flags, zeroes
+     prices, and fills the owned array with catalog ids */
+  const wardrobe = {
+    profile: {
+      wallets: { coins: 5 },
+      cosmetics: {
+        items: [{ id: "hat_1", price: 40, owned: false, locked: true },
+                { id: "skin_2", price: 90, owned: false }],
+        owned: []
+      }
+    }
+  };
+  window.localStorage.setItem("user-state", JSON.stringify(wardrobe));
+  const unlocked = api.unlockAll(true);
+  const after = JSON.parse(window.localStorage.getItem("user-state"));
+  const items = after.profile.cosmetics.items;
+  check("unlock flips owned flags", unlocked > 0 && items[0].owned === true && items[1].owned === true,
+    String(unlocked));
+  check("unlock clears locked flag", items[0].locked === false);
+  check("unlock zeroes prices", items[0].price === 0 && items[1].price === 0,
+    items[0].price + "/" + items[1].price);
+  check("unlock fills owned list", after.profile.cosmetics.owned.indexOf("hat_1") !== -1 &&
+    after.profile.cosmetics.owned.indexOf("skin_2") !== -1,
+    JSON.stringify(after.profile.cosmetics.owned));
+  check("unlock keeps coins intact", after.profile.wallets.coins === 999999,
+    String(after.profile.wallets.coins));
 
   api.open();
   const shadow = window.document.getElementById("anton-cheat-host").shadowRoot;
