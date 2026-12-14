@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Amethyst for ANTON",
   "short_name": "Amethyst",
-  "version": "3.2.2",
+  "version": "3.2.3",
   "description": "On-device answer key, autopilot and score lab for anton.app.",
   "homepage_url": "https://ropro15.github.io/anton-cheat/",
   "minimum_chrome_version": "111",

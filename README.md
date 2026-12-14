@@ -15,6 +15,13 @@ default.
 
 ---
 
+## What's new in v3.2.3
+
+- **Win works from the finish page too:** if you are sitting on an old failed
+  finish screen (no active level player), Win rewrites that level's
+  `finishLevel` event to `score: 3`, clears `isSkipped`/mistakes, writes it to
+  the level log and reloads — the 1/2-star fail becomes a 3-star crown.
+
 ## What's new in v3.2.2
 
 - **Win 3★ is now instant:** one press fills the whole progress bar green and

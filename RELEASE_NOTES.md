@@ -1,4 +1,10 @@
-**Amethyst v3.2.2** — instant 3 stars + crown, plus the 3.2.1 loot and lesson fixes.
+**Amethyst v3.2.3** — instant 3 stars + crown on any screen, plus the 3.2.1 loot and lesson fixes.
+
+### Fixes in 3.2.3
+- Win 3★ works from the finish page too: when no level player is active but a
+  finishLevel event is on screen, Win rewrites it to score 3, clears isSkipped
+  and mistakes, logs it and reloads. The star/crown counters read the last
+  event per puid, so the fail turns into a 3-star crown.
 
 ### Fixes in 3.2.2
 - Win 3★ is instant: fills the progress bar green in place and calls the

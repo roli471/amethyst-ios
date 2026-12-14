@@ -16,8 +16,8 @@
  * Source is split under src/ and stitched into one file by tools/build.mjs.
  */
 
-var VERSION = "3.2.2";
-var BUILD_TAG = "amethyst.3.2.2";
+var VERSION = "3.2.3";
+var BUILD_TAG = "amethyst.3.2.3";
 
 if (window.__antonCheatLoaded) return;
 window.__antonCheatLoaded = true;
@@ -2384,9 +2384,64 @@ function completeLessonLog(lp, info) {
   } catch (e2) { dlog("finish log error", String(e2)); return "error"; }
 }
 
+function finishPageEvent() {
+  var page = currentPage();
+  if (!page) return null;
+  var ev = scriptValue(page, "finishLevelEvent");
+  if (!ev || typeof ev !== "object") return null;
+  return ev;
+}
+
+/* Finish page has no levelPlayer, but it holds the logged finishLevel event.
+   Rewrite it to score 3 so the star/crown counters pick it up on reload. */
+function repairFinishEvent(ev) {
+  var page = currentPage();
+  var params = (page && scriptValue(page, "params")) || {};
+  var puid = String(params.puid || scriptValue(ev, "puid") || "");
+  var lg = window.log;
+  var list = [];
+  try { if (lg && typeof lg.list === "function") list = lg.list("finishLevel") || []; } catch (e) {}
+  var last = null;
+  for (var i = list.length - 1; i >= 0; i--) {
+    if (String(list[i] && list[i].puid) === puid) { last = list[i]; break; }
+  }
+  if (last && +last.score === 3) { toast("already 3 stars + crown"); return; }
+
+  var fresh = {};
+  for (var k in ev) {
+    if (Object.prototype.hasOwnProperty.call(ev, k)) fresh[k] = ev[k];
+  }
+  fresh.puid = puid || fresh.puid;
+  fresh.corrects = Number(fresh.total) || Number(fresh.corrects) || 0;
+  fresh.mistakes = 0;
+  fresh.resolved = 0;
+  fresh.score = 3;
+  fresh.isSkipped = false;
+
+  var wrote = false;
+  if (lg && typeof lg.log === "function") {
+    try { lg.log(fresh); wrote = true; } catch (e2) { dlog("repair log error", String(e2)); }
+  }
+  try { ev.score = 3; ev.isSkipped = false; ev.mistakes = 0; } catch (e3) {}
+  if (!wrote) { toast("could not reach the level log"); return; }
+  toast("3 stars + crown written · reloading");
+  state.stats.lessonWins = (state.stats.lessonWins || 0) + 1;
+  saveStats();
+  confettiBurst("full");
+  nativeHaptic("success");
+  setTimeout(function () {
+    try { window.location.reload(); } catch (e4) {}
+  }, 900);
+}
+
 function winLessonNow() {
   var lp = currentPlayer();
-  if (!lp) { toast("open a lesson first"); return; }
+  if (!lp) {
+    var ev = finishPageEvent();
+    if (ev) { repairFinishEvent(ev); return; }
+    toast("open a lesson first");
+    return;
+  }
   var info = fillBarAllGreen(lp);
 
   /* already finished (old finish page still open): supersede its event */

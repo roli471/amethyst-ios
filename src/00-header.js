@@ -8,8 +8,8 @@
  * Source is split under src/ and stitched into one file by tools/build.mjs.
  */
 
-var VERSION = "3.2.2";
-var BUILD_TAG = "amethyst.3.2.2";
+var VERSION = "3.2.3";
+var BUILD_TAG = "amethyst.3.2.3";
 
 if (window.__antonCheatLoaded) return;
 window.__antonCheatLoaded = true;
