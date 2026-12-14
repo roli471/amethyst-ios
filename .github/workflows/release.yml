@@ -81,19 +81,19 @@ jobs:
           node tools/build-safari.mjs
           ls -lh dist
 
-      - name: convert safari for macOS
+      - name: convert safari
         run: |
-          mkdir -p build/mac
+          mkdir -p build
           xcrun safari-web-extension-converter dist/amethyst-safari \
-            --project-location build/mac \
+            --project-location build \
             --app-name AmethystSafari \
             --bundle-identifier llc.olltaterfx.amethyst.safari \
-            --macos-only --no-open --no-prompt --force
+            --no-open --no-prompt --force
 
       - name: build safari macOS app
         run: |
           xcodebuild \
-            -project build/mac/AmethystSafari/AmethystSafari.xcodeproj \
+            -project build/AmethystSafari/AmethystSafari.xcodeproj \
             -scheme "AmethystSafari (macOS)" \
             -configuration Release \
             -destination 'platform=macOS' \
@@ -106,19 +106,11 @@ jobs:
           ditto -c -k --keepParent "$APP" dist/AmethystSafari-mac.app.zip
           ls -lh dist/AmethystSafari-mac.app.zip
 
-      - name: convert safari for iOS
-        run: |
-          mkdir -p build/ios
-          xcrun safari-web-extension-converter dist/amethyst-safari \
-            --project-location build/ios \
-            --app-name AmethystSafari \
-            --bundle-identifier llc.olltaterfx.amethyst.safari \
-            --ios-only --no-open --no-prompt --force
 
       - name: package safari iOS ipa
         run: |
           xcodebuild \
-            -project build/ios/AmethystSafari/AmethystSafari.xcodeproj \
+            -project build/AmethystSafari/AmethystSafari.xcodeproj \
             -scheme "AmethystSafari (iOS)" \
             -configuration Release \
             -sdk iphoneos \
@@ -141,7 +133,7 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
-          **Amethyst v3.2.4** — Safari extension with page-world API access, plus the 3.2.3 win repair and 3.2.1 loot fixes.
+          **Amethyst v3.2.4** — no-extension browser version on Pages, Safari extension with page-world API access, plus the 3.2.3 win repair and 3.2.1 loot fixes.
 
           ### New in 3.2.4
           - Browser version, no extension: the Pages site has browser.html — a

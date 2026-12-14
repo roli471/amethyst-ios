@@ -38,19 +38,19 @@ jobs:
           node tools/build-safari.mjs
           node tools/test.mjs
 
-      - name: convert for macOS
+      - name: convert
         run: |
-          mkdir -p build/mac
+          mkdir -p build
           xcrun safari-web-extension-converter dist/amethyst-safari \
-            --project-location build/mac \
+            --project-location build \
             --app-name AmethystSafari \
             --bundle-identifier llc.olltaterfx.amethyst.safari \
-            --macos-only --no-open --no-prompt --force
+            --no-open --no-prompt --force
 
       - name: build macOS app
         run: |
           xcodebuild \
-            -project build/mac/AmethystSafari/AmethystSafari.xcodeproj \
+            -project build/AmethystSafari/AmethystSafari.xcodeproj \
             -scheme "AmethystSafari (macOS)" \
             -configuration Release \
             -destination 'platform=macOS' \
@@ -65,19 +65,11 @@ jobs:
           ditto -c -k --keepParent "$APP" dist/AmethystSafari-mac.app.zip
           ls -lh dist/AmethystSafari-mac.app.zip
 
-      - name: convert for iOS
-        run: |
-          mkdir -p build/ios
-          xcrun safari-web-extension-converter dist/amethyst-safari \
-            --project-location build/ios \
-            --app-name AmethystSafari \
-            --bundle-identifier llc.olltaterfx.amethyst.safari \
-            --ios-only --no-open --no-prompt --force
 
       - name: package iOS ipa
         run: |
           xcodebuild \
-            -project build/ios/AmethystSafari/AmethystSafari.xcodeproj \
+            -project build/AmethystSafari/AmethystSafari.xcodeproj \
             -scheme "AmethystSafari (iOS)" \
             -configuration Release \
             -sdk iphoneos \

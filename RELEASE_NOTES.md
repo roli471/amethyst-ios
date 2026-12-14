@@ -1,4 +1,4 @@
-**Amethyst v3.2.4** — Safari extension with page-world API access, plus the 3.2.3 win repair and 3.2.1 loot fixes.
+**Amethyst v3.2.4** — no-extension browser version on Pages, Safari extension with page-world API access, plus the 3.2.3 win repair and 3.2.1 loot fixes.
 
 ### New in 3.2.4
 - Browser version, no extension: the Pages site now has `browser.html` — a
