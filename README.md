@@ -9,21 +9,37 @@ Everything is local: **no proxy, no certificate, no server, no modified ANTON
 build.** The optional ghost link is the only network feature and it is off by
 default.
 
-**Version:** 3.0.1 · **Codename:** amethyst · **Injector:** ~205 KB
+**Version:** 3.2.0 · **Codename:** amethyst · **Injector:** ~237 KB
 
 **Web:** https://ropro15.github.io/anton-cheat/ · **IPA:** [latest release](https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa)
 
 ---
 
-## What's new in v3.0.1
+## What's new in v3.2.0
 
-- **Panel fix:** the shadow-root CSS was scoped to `#anton-cheat-host`, which cannot
-  match from inside a shadow tree, so WebKit painted nothing. Every rule now uses
-  `:host`. The panel and orb paint correctly in the iOS wrapper.
-- **Bubble:** default position is bottom-right above the home indicator; drag still
-  saves a custom spot.
-- **Extension:** PNG icons, a version bump and a plain `INSTALL.txt` for the unpacked
-  load flow.
+- **Buttons and tabs finally readable:** the shadow-DOM `button` reset carried
+  type specificity and beat every class rule — buttons had no background, no
+  padding, no border, and inherited the page's ink. The reset is wrapped in
+  `:where()` now, the root sets its own `--fg`, and theme tokens, tabs, chips,
+  segmented controls and fields all got a contrast pass with hover/active/focus
+  states.
+- **Fixed coins and unlock:** loot writes the parent JSON back to localStorage
+  and sessionStorage instead of re-writing the original string, re-applies
+  while the app runs, and patches fetch/XHR wallet and inventory responses in
+  flight. Unlock flips owned/unlocked flags and zeroes prices, persisted.
+- **Solver rebuilt:** auto-solve now actually executes the extracted steps,
+  verifies green, retries stuck steps, and escalates to the app's solution
+  button when the DOM won't move. Manual Solve reports what happened.
+- **Highlights on every task:** markers are step-driven (tap, tapOrType,
+  tapIndex, type, dot, drag, continue), with an answer-word fallback for unknown
+  trainers and an input ring for typed tasks. Auto-refreshes per live tick.
+- **Drag and resize fixed:** the phone `!important` shell rule that killed
+  dragging is gone, resize works on every viewport, clamping runs on open,
+  resize, drag and window resize. Size presets, corner docks, crash-proof
+  reset and a double-tap grip reset.
+- **New toys:** collapsible shell, quick action bar (Solve / Auto / speed /
+  Ghost), hotkeys (alt+shift+s/g/m/p), aurora and ember themes, solid mode at
+  100 opacity, WebKit ghosting fixed, z-index layering fixed.
 
 ## What's new in v3
 

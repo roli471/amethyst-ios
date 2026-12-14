@@ -12,6 +12,7 @@ function gameTick() {
     return;
   }
   maybeAutoRetry();
+  lootAutoTick();
   if (els.hud) {
     els.hud.style.display = state.settings.gameHud ? "" : "none";
     els.hud.textContent = g.title + " · " + (g.lastValue != null ? g.lastValue : "—");
@@ -30,6 +31,10 @@ function bootSync() {
   syncControls();
   paintClock();
   paintMainAnswer();
+  if (state.settings.patchResponses) {
+    installLootPatch();
+    installUnlockPatch();
+  }
   if (state.settings.showVersion) {
     var meta = root.querySelector(".rail-foot .mini");
     if (meta) meta.textContent = "v" + VERSION;
@@ -108,6 +113,14 @@ window.__amethyst = {
   openExternal: openExternal,
   copy: copyText,
   init: init,
+  lootScan: lootScan,
+  lootApply: lootApply,
+  lootSet: lootSetValue,
+  unlock: unlockCosmetics,
+  panelSize: applyPanelSize,
+  panelReset: resetPanelSize,
+  dock: dockPanel,
+  min: toggleMin,
   ui: function () { return { host: !!host, root: !!root, els: Object.keys(els) }; }
 };
 if (document.readyState === "loading") {

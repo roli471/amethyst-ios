@@ -378,20 +378,31 @@ async function runStep(step, ctx) {
 }
 
 function buttonTextCandidates(slide) {
-  var scope = slideScope(slide);
-  var list;
-  try {
-    list = Array.prototype.slice.call(scope.querySelectorAll(
-      'button, [role="button"], [class*="button"], [class*="btn"]'
-    ));
-  } catch (e) { list = []; }
+  var roots = [];
+  try { roots.push(slideScope(slide)); } catch (e) {}
+  roots.push(document.body);
+  var seen = [];
   var out = [];
-  for (var i = 0; i < list.length && out.length < 40; i++) {
-    var el = list[i];
-    if (!visible(el)) continue;
-    var text = optionText(el);
-    if (!text) text = el.getAttribute("aria-label") || "";
-    out.push({ el: el, text: text, norm: normLabel(text) });
+  for (var r = 0; r < roots.length && out.length < 60; r++) {
+    var scope = roots[r];
+    if (!scope || seen.indexOf(scope) !== -1) continue;
+    seen.push(scope);
+    var list;
+    try {
+      list = Array.prototype.slice.call(scope.querySelectorAll(
+        'button, [role="button"], [class*="button"], [class*="btn"]'
+      ));
+    } catch (e) { list = []; }
+    for (var i = 0; i < list.length && out.length < 60; i++) {
+      var el = list[i];
+      if (!visible(el)) continue;
+      if (el.disabled || el.getAttribute("aria-disabled") === "true") continue;
+      var text = optionText(el);
+      if (!text) text = el.getAttribute("aria-label") || el.getAttribute("title") || "";
+      if (!text) continue;
+      out.push({ el: el, text: text, norm: normLabel(text) });
+    }
+    if (out.length) break;
   }
   return out;
 }
@@ -414,7 +425,11 @@ function clickTextButton(slide, patterns, extraSelectors) {
   } else if (patterns === "solve") {
     handle = handleFor(slide, ["solveButton", "hintButton", "helpButton"]);
   }
-  if (handle) { clickElement(handle); return true; }
+  if (handle) {
+    if (handle.disabled || handle.getAttribute("aria-disabled") === "true") return false;
+    clickElement(handle);
+    return true;
+  }
 
   var candidates = buttonTextCandidates(slide);
   if (extraSelectors) {
@@ -427,10 +442,10 @@ function clickTextButton(slide, patterns, extraSelectors) {
     } catch (e) {}
   }
   var re = patterns === "check"
-    ? /(^|\s)(check|validate|verify|submit|done|ok|okay)(\s|$)/i
+    ? /(^|\s)(check|validate|verify|submit|done|ok|okay|fertig|prüfen)(\s|$)/i
     : patterns === "continue"
-      ? /(continue|weiter|siguiente|continuar|suivant|devam)/i
-      : /(solution|solve|show answer|resolver)/i;
+      ? /(continue|weiter|siguiente|continuar|suivant|devam|next|finish)/i
+      : /(solution|solve|show (the )?answer|reveal|answer|resolver|hint|help|tipp|hilfe)/i;
   for (var i = 0; i < candidates.length; i++) {
     if (re.test(candidates[i].text)) {
       clickElement(candidates[i].el);
@@ -446,9 +461,10 @@ function clickCheck(slide) {
 function clickContinue(slide) {
   return clickTextButton(slide, "continue", '[class*="continue"], [class*="next"]');
 }
-function clickSolve(slide) {
-  if (!state.settings.solutionButton) return false;
-  return clickTextButton(slide, "solve", '[class*="solution"], [class*="solve"], [class*="hint"]');
+function clickSolve(slide, force) {
+  if (!force && !state.settings.solutionButton) return false;
+  return clickTextButton(slide, "solve",
+    '[class*="solution"], [class*="solve"], [class*="hint"], [data-action*="solution"]');
 }
 
 function clickNavNext() {
@@ -490,6 +506,9 @@ function pilotReset(slide, lp) {
   p.used = [];
   p.nextAt = Date.now() + Math.max(120, Number(state.settings.tapDelay) || 0);
   p.greenSeen = progressGreen(lp);
+  p.stuckAt = Date.now();
+  p.nudges = 0;
+  p.lastCheckedAt = 0;
   state.info = p.plan;
   state.plan = p.plan;
   state.stats.pilotRuns++;
@@ -526,13 +545,17 @@ async function pilotAct(lp, slide) {
   var now = Date.now();
 
   var green = progressGreen(lp);
-  if (green > p.greenSeen) p.greenSeen = green;
+  if (green > p.greenSeen) {
+    p.greenSeen = green;
+    p.stuckAt = now;
+    p.nudges = 0;
+  }
 
   if (plan.content) {
     if (doAdvance) {
-      var moved = clickContinue(slide);
+      var moved = clickContinue(slide) || clickCheck(slide);
       p.phase = "advance";
-      p.nextAt = now + (moved ? 400 : 650);
+      p.nextAt = now + (moved ? 380 : 620);
     }
     return;
   }
@@ -556,6 +579,7 @@ async function pilotAct(lp, slide) {
     p.nextAt = Date.now() + pilotDelay(speed);
     if (p.index >= plan.steps.length) {
       p.checkDone = false;
+      p.phase = "check";
       p.nextAt = Date.now() + Math.max(180, pilotDelay(320));
     }
     return;
@@ -569,13 +593,32 @@ async function pilotAct(lp, slide) {
 
   p.phase = "advance";
 
+  /* nothing green moved for a while and there is nothing left to press:
+     take the app's own solution before the slide stalls forever */
+  var stuckFor = now - (p.stuckAt || now);
+  if (s.solverWatchdog && plan.steps.length === 0 && stuckFor > Math.max(2400, speed * 8)) {
+    p.stuckAt = now;
+    p.nudges = (p.nudges || 0) + 1;
+    if (clickSolve(slide)) {
+      p.checkDone = false;
+    } else if (!clickContinue(slide)) {
+      clickCheck(slide);
+    }
+    p.nextAt = now + Math.max(380, pilotDelay(520));
+    if (p.nudges > 5) {
+      p.nudges = 0;
+      if (s.pilotForceSkip && typeof lp.playNextSlide === "function") {
+        try { lp.playNextSlide(); dlog("pilot", "force skip"); } catch (e) {}
+      }
+    }
+    return;
+  }
+
   if (!p.checkDone) {
     var checked = clickCheck(slide);
     p.checkDone = true;
-    p.nextAt = now + Math.max(220, pilotDelay(450));
-    if (!checked) {
-      p.nextAt = now + 120;
-    }
+    p.lastCheckedAt = now;
+    p.nextAt = now + (checked ? Math.max(240, pilotDelay(430)) : 140);
     return;
   }
 
@@ -585,17 +628,17 @@ async function pilotAct(lp, slide) {
     p.nextAt = now + Math.max(300, pilotDelay(s.slowRealistic ? 700 : 520));
   } else {
     p.advances++;
-    p.nextAt = now + 450;
+    p.nextAt = now + Math.max(320, pilotDelay(480));
   }
 
-  if (p.advances > 4) {
+  if (p.advances >= 2 && s.pilotFallback) {
     p.advances = 0;
-    if (s.pilotFallback) {
-      var solved = clickSolve(slide);
-      if (solved) dlog("pilot", "solution fallback");
-      else if (s.pilotForceSkip && typeof lp.playNextSlide === "function") {
-        try { lp.playNextSlide(); dlog("pilot", "force skip"); } catch (e) {}
-      }
+    if (clickSolve(slide)) {
+      dlog("pilot", "solution fallback");
+      p.checkDone = false;
+      p.stuckAt = now;
+    } else if (s.pilotForceSkip && typeof lp.playNextSlide === "function") {
+      try { lp.playNextSlide(); dlog("pilot", "force skip"); } catch (e) {}
     }
   }
 }
@@ -663,28 +706,78 @@ async function pilotTick() {
   }
 }
 
-function solveNow() {
-  var lp = currentPlayer();
-  if (!lp) { toast("open a lesson first"); return; }
-  var slide = scriptValue(lp, "currentSlide");
-  if (!slide) { toast("no slide"); return; }
+async function solveSlideAsync(lp, slide) {
   var plan = analyzeSlide(slide);
   state.info = plan;
   state.plan = plan;
   paintHero(lp, slide);
   refreshHighlight();
-  (async function () {
-    var ctx = { slide: slide, used: [], taps: 0 };
-    for (var i = 0; i < plan.steps.length; i++) {
-      await runStep(plan.steps[i], ctx);
-      await sleep(pilotDelay(130));
+
+  var ctx = { slide: slide, used: [], taps: 0 };
+  var ran = 0;
+  var content = !!plan.content;
+
+  if (!content) {
+    for (var i = 0; i < plan.steps.length && i < 32; i++) {
+      var ok = await runStep(plan.steps[i], ctx);
+      if (ok) ran++;
+      await sleep(pilotDelay(120));
     }
-    await sleep(180);
-    clickCheck(slide);
-    await sleep(260);
+    await sleep(140);
+    var checked = clickCheck(slide);
+    await sleep(checked ? 460 : 240);
+  } else {
     clickContinue(slide);
-    toast("solved this one");
+    await sleep(220);
+  }
+
+  var solved = false;
+  if (content) {
+    solved = true;
+  } else {
+    var cont = clickContinue(slide);
+    if (cont) {
+      solved = true;
+    } else if (state.settings.solverWatchdog || plan.manual || !ran) {
+      if (clickSolve(slide, true)) {
+        await sleep(520);
+        clickCheck(slide);
+        await sleep(320);
+        solved = !!clickContinue(slide);
+      }
+    }
+  }
+
+  if (solved) {
     beep(720, 0.08);
+    toast("solved this one");
+  } else if (ran) {
+    toast("answer set · press check");
+  } else {
+    toast("no steps found · solution pressed");
+  }
+  nativeHaptic("light");
+  return solved;
+}
+
+function solveNow() {
+  var lp = currentPlayer();
+  if (!lp) { toast("open a lesson first"); return; }
+  var slide = scriptValue(lp, "currentSlide");
+  if (!slide) { toast("no slide"); return; }
+  if (state.solveBusy) { toast("already solving this one"); return; }
+  state.solveBusy = true;
+  (async function () {
+    try {
+      await solveSlideAsync(lp, slide);
+      paintProgress(lp);
+      positionMarks();
+    } catch (e) {
+      dlog("solve error", String(e));
+      toast("solve hit a snag");
+    } finally {
+      state.solveBusy = false;
+    }
   })();
 }
 
@@ -861,64 +954,153 @@ function markKeyboard() {
   }
 }
 
+function markForStep(step, slide, ctx) {
+  var plan = state.plan || state.info || {};
+  var options = ctx.options;
+  var settings = state.settings;
+  var n = ctx.number;
+
+  if (step.kind === "tap" || step.kind === "tapOrType") {
+    var hit = pickOption(options, step.label, ctx.used);
+    if (!hit) return;
+    ctx.used.push(hit.el);
+    ctx.correct.push(hit.el);
+    ctx.number++;
+    addMark(hit.el, settings.hlNumbers ? ctx.number : 0, "answer");
+    return;
+  }
+
+  if (step.kind === "tapIndex") {
+    var pool = imageOptions(options);
+    if (!pool.length) pool = options;
+    var pick = pool[step.index];
+    if (!pick) return;
+    ctx.used.push(pick.el);
+    ctx.correct.push(pick.el);
+    ctx.number++;
+    addMark(pick.el, settings.hlNumbers ? ctx.number : 0, "answer");
+    return;
+  }
+
+  if (step.kind === "type") {
+    var input = findInput(slide);
+    if (input && !ctx.inputMarked) {
+      ctx.inputMarked = true;
+      ctx.number++;
+      addMark(input, settings.hlNumbers ? ctx.number : 0, "answer");
+    }
+    return;
+  }
+
+  if (step.kind === "dot") {
+    var dots = dotElements(slide);
+    var count = Math.min(step.count || 0, 50);
+    for (var d = 0; d < count; d++) {
+      if (!dots[d] || ctx.used.indexOf(dots[d]) !== -1) continue;
+      ctx.used.push(dots[d]);
+      ctx.correct.push(dots[d]);
+      ctx.number++;
+      addMark(dots[d], settings.hlNumbers ? ctx.number : 0, "answer");
+    }
+    return;
+  }
+
+  if (step.kind === "drag") {
+    var from = pickOption(options, step.from, ctx.used);
+    var to = pickOption(options, step.to, []);
+    ctx.number++;
+    if (from) {
+      ctx.used.push(from.el);
+      ctx.correct.push(from.el);
+      addMark(from.el, settings.hlNumbers ? ctx.number : 0, "answer");
+    }
+    if (to && (!from || to.el !== from.el) && ctx.used.indexOf(to.el) === -1) {
+      ctx.correct.push(to.el);
+      addMark(to.el, 0, "answer");
+    }
+    return;
+  }
+
+  if (step.kind === "continue") {
+    var btn = (buttonTextCandidates(slide) || []).filter(function (c) {
+      return /(continue|next|weiter|weiter|siguiente|suivant|finish|done)/i.test(c.text);
+    })[0];
+    if (btn) {
+      ctx.correct.push(btn.el);
+      addMark(btn.el, 0, "key");
+    }
+  }
+}
+
+function markAnswerFallback(slide, plan, ctx) {
+  if (ctx.number > 0 || !plan || !plan.answer) return;
+  var words = String(plan.answer)
+    .split(/[\n,;]+|\s{2,}/)
+    .map(function (w) { return normLabel(w); })
+    .filter(function (w) { return w.length > 0 && w.length < 60; });
+  var matched = 0;
+  for (var i = 0; i < ctx.options.length && matched < 12; i++) {
+    var opt = ctx.options[i];
+    if (!opt.norm || ctx.used.indexOf(opt.el) !== -1) continue;
+    for (var w = 0; w < words.length; w++) {
+      if (opt.norm === words[w] || (words[w].length > 2 && opt.norm.indexOf(words[w]) !== -1) ||
+          (opt.norm.length > 1 && words[w].indexOf(opt.norm) !== -1)) {
+        ctx.used.push(opt.el);
+        ctx.correct.push(opt.el);
+        ctx.number++;
+        matched++;
+        addMark(opt.el, state.settings.hlNumbers ? ctx.number : 0, "answer");
+        break;
+      }
+    }
+  }
+  if (!matched) {
+    var input = findInput(slide);
+    if (input && plan.typed) {
+      ctx.number++;
+      addMark(input, 0, "answer");
+    }
+  }
+}
+
+function highlightSig(slide, plan) {
+  var key = state.lp ? slideKey(state.lp, slide) : "";
+  var opts = "";
+  try {
+    opts = optionElements(slide).map(function (o) { return o.key; }).join(";").slice(0, 300);
+  } catch (e) {}
+  var kinds = plan && plan.steps ? plan.steps.map(function (s) { return s.kind + ":" + (s.label || s.text || s.count || s.index || ""); }).join(",") : "";
+  return [key, plan && plan.trainer, plan && plan.answer, kinds, opts,
+    state.settings.highlightCorrect ? 1 : 0, state.settings.hlKeyboard ? 1 : 0,
+    state.settings.hideWrong ? 1 : 0, state.settings.hlNumbers ? 1 : 0].join("|");
+}
+
 function refreshHighlight() {
   clearMarks();
   var plan = state.plan || state.info;
   var slide = state.slide;
-  if (!slide) return;
-  if (!plan) return;
+  if (!slide || !plan) return;
   if (!state.settings.highlightCorrect && !state.settings.hlKeyboard) return;
+  state.hlSig = highlightSig(slide, plan);
 
   var options = optionElements(slide);
-  var used = [];
-  var number = 0;
-  var correctEls = [];
+  var ctx = {
+    options: options, used: [], correct: [], number: 0, inputMarked: false
+  };
 
   if (state.settings.highlightCorrect) {
-    for (var i = 0; i < plan.steps.length; i++) {
-      var step = plan.steps[i];
-      if (step.kind === "tap" || step.kind === "tapOrType") {
-        var hit = pickOption(options, step.label, used);
-        if (!hit) continue;
-        used.push(hit.el);
-        correctEls.push(hit.el);
-        if (hit.el.parentNode && state.settings.hideWrong) {
-          var current = hit.el.style.opacity;
-          if (!current || Number(current) > 0.9) {
-            state.decor.push({ el: hit.el, opacity: hit.el.style.opacity, filter: hit.el.style.filter, shadow: hit.el.style.boxShadow });
-          }
-        }
-        number++;
-        addMark(hit.el, state.settings.hlNumbers ? number : 0, "answer");
-      } else if (step.kind === "tapIndex") {
-        var imgs = imageOptions(options);
-        if (imgs[step.index]) {
-          used.push(imgs[step.index].el);
-          correctEls.push(imgs[step.index].el);
-          number++;
-          addMark(imgs[step.index].el, state.settings.hlNumbers ? number : 0, "answer");
-        }
-      } else if (step.kind === "drag") {
-        var from = pickOption(options, step.from, used);
-        var to = pickOption(options, step.to, []);
-        var pairNumber = number + 1;
-        if (from) {
-          used.push(from.el);
-          correctEls.push(from.el);
-          addMark(from.el, state.settings.hlNumbers ? pairNumber : 0, "answer");
-        }
-        if (to && (!from || to.el !== from.el)) addMark(to.el, 0, "answer");
-        number++;
-      }
+    for (var i = 0; i < plan.steps.length && i < 40; i++) {
+      markForStep(plan.steps[i], slide, ctx);
     }
+    markAnswerFallback(slide, plan, ctx);
   }
 
   if (state.settings.hlKeyboard) markKeyboard();
 
-  if (state.settings.hideWrong && correctEls.length) {
+  if (state.settings.hideWrong && ctx.correct.length) {
     for (var o = 0; o < options.length; o++) {
       var opt = options[o];
-      if (correctEls.indexOf(opt.el) !== -1) continue;
+      if (ctx.correct.indexOf(opt.el) !== -1) continue;
       state.decor.push({
         el: opt.el,
         opacity: opt.el.style.opacity,
@@ -929,6 +1111,15 @@ function refreshHighlight() {
       opt.el.style.filter = "saturate(.3)";
     }
   }
+}
+
+function maybeRefreshHighlight() {
+  var slide = state.slide;
+  var plan = state.plan || state.info;
+  if (!slide || !plan || !root || !root.classList.contains("open")) return;
+  if (!state.settings.highlightCorrect && !state.settings.hlKeyboard) return;
+  var sig = highlightSig(slide, plan);
+  if (sig !== state.hlSig) refreshHighlight();
 }
 
 function positionMarks() {

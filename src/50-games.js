@@ -349,51 +349,206 @@ var LOOT_KEY_RE = /(coin|credit|gem|diamond|gold|money|currency|freeze|powerup|s
 var COSMETIC_KEY_RE = /(skin|cosmetic|outfit|character|avatar|wardrobe|look|item|style|emote|badge|decor)/i;
 var UNLOCK_FLAGS = ["owned", "unlocked", "isUnlocked", "isOwned", "available", "isLocked", "locked", "purchased", "isPurchased", "free"];
 
+function lootStorageRoots() {
+  var out = [];
+  try {
+    for (var i = 0; i < localStorage.length && i < 80; i++) {
+      var sk = localStorage.key(i);
+      var raw = localStorage.getItem(sk);
+      if (!raw || raw.length > 80000) continue;
+      var parsed;
+      try { parsed = JSON.parse(raw); } catch (e) { continue; }
+      out.push({ key: sk, parsed: parsed, type: "local" });
+    }
+  } catch (e) {}
+  try {
+    for (var j = 0; j < sessionStorage.length && j < 40; j++) {
+      var sk2 = sessionStorage.key(j);
+      var raw2 = sessionStorage.getItem(sk2);
+      if (!raw2 || raw2.length > 80000) continue;
+      var parsed2;
+      try { parsed2 = JSON.parse(raw2); } catch (e) { continue; }
+      out.push({ key: sk2, parsed: parsed2, type: "session" });
+    }
+  } catch (e) {}
+  return out;
+}
+
+function writeLootStore(store) {
+  try {
+    var target = store.type === "session" ? sessionStorage : localStorage;
+    target.setItem(store.key, JSON.stringify(store.parsed));
+    return true;
+  } catch (e) { return false; }
+}
+
+function walkJson(obj, fn, depth) {
+  if (!obj || typeof obj !== "object" || depth > 9) return false;
+  var changed = false;
+  var keys;
+  try { keys = Object.keys(obj); } catch (e) { return false; }
+  for (var i = 0; i < keys.length && i < 220; i++) {
+    var k = keys[i];
+    var v;
+    try { v = obj[k]; } catch (e) { continue; }
+    if (v && typeof v === "object") {
+      if (walkJson(v, fn, depth + 1)) changed = true;
+    } else if (fn(obj, k, v)) {
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function installResponsePatch(flag, re, mutate) {
+  if (window[flag]) return;
+  window[flag] = true;
+
+  var origFetch = window.fetch;
+  if (typeof origFetch === "function") {
+    window.fetch = function (input, init) {
+      var base = origFetch.apply(this, arguments);
+      try {
+        var url = typeof input === "string" ? input : (input && input.url) || "";
+        if (!re.test(url)) return base;
+        return base.then(function (res) {
+          try {
+            return res.clone().json().then(function (data) {
+              if (!mutate(data)) return res;
+              return new Response(JSON.stringify(data), {
+                status: res.status, statusText: res.statusText, headers: res.headers
+              });
+            }).catch(function () { return res; });
+          } catch (e) { return res; }
+        });
+      } catch (e) { return base; }
+    };
+  }
+
+  var proto = window.XMLHttpRequest && window.XMLHttpRequest.prototype;
+  if (!proto || typeof proto.send !== "function") return;
+  if (!proto.__amethystUrlOpen) {
+    proto.__amethystUrlOpen = true;
+    var origOpen = proto.open;
+    proto.open = function (method, url) {
+      this.__amUrl = String(url || "");
+      return origOpen.apply(this, arguments);
+    };
+  }
+  var origSend = proto.send;
+  proto.send = function () {
+    var xhr = this;
+    try {
+      if (re.test(String(xhr.__amUrl || ""))) {
+        var desc = Object.getOwnPropertyDescriptor(proto, "response");
+        if (desc && typeof desc.get === "function") {
+          Object.defineProperty(xhr, "response", {
+            configurable: true,
+            enumerable: true,
+            get: function () {
+              var raw = desc.get.call(xhr);
+              if (raw && typeof raw === "object") {
+                try { mutate(raw); } catch (e) {}
+              }
+              return raw;
+            }
+          });
+        }
+      }
+    } catch (e) {}
+    return origSend.apply(this, arguments);
+  };
+}
+
+function installLootPatch() {
+  installResponsePatch(
+    "__amethystLootTraffic",
+    /(wallet|balance|coin|currency|credit|gem|gold|profile|player|inventory|economy|shop|store)/i,
+    function (data) {
+      var value = Math.max(0, Math.floor(Number(state.settings.coinValue) || 0));
+      return walkJson(data, function (obj, k, v) {
+        if (typeof v !== "number") return false;
+        if (!/^(coins?|credits?|gems?|gold|money|currency|balance|wallet|tokens?|diamonds?)$/i.test(k)) return false;
+        if (v >= value) return false;
+        obj[k] = value;
+        return true;
+      });
+    }
+  );
+}
+
+function installUnlockPatch() {
+  installResponsePatch(
+    "__amethystUnlockTraffic",
+    /(cosmetic|inventory|shop|store|wardrobe|skin|item|unlock|profile)/i,
+    function (data) {
+      return walkJson(data, function (obj, k, v) {
+        if (typeof v === "boolean") {
+          if (/^(owned|unlocked|isUnlocked|isOwned|purchased|isPurchased|available|free)$/i.test(k)) {
+            if (!v) { obj[k] = true; return true; }
+          } else if (/^(locked|isLocked)$/i.test(k)) {
+            if (v) { obj[k] = false; return true; }
+          }
+        } else if (typeof v === "number" && /^(price|cost|priceCoins|coinPrice|gemPrice)$/i.test(k) && v > 0) {
+          obj[k] = 0;
+          return true;
+        }
+        return false;
+      });
+    }
+  );
+}
+
 function lootNumericTargets() {
   var out = [];
   var seen = [];
-  function consider(obj, path, kind, rootKey) {
+  function consider(obj, path, kind, rootKey, store) {
     if (!obj || typeof obj !== "object" || seen.indexOf(obj) !== -1) return;
     seen.push(obj);
     var keys;
     try { keys = Object.keys(obj); } catch (e) { return; }
-    for (var i = 0; i < keys.length && i < 120; i++) {
+    for (var i = 0; i < keys.length && i < 140; i++) {
       var key = keys[i];
       var val;
       try { val = obj[key]; } catch (e) { continue; }
       if (val == null) continue;
       if (typeof val === "object") {
-        consider(val, path + "." + key, kind, rootKey);
+        consider(val, path + "." + key, kind, rootKey, store);
         continue;
       }
       if (typeof val !== "number") continue;
+      if (/spent|used|cost|price|level|max|timestamp|time|date|rank|version|index/i.test(key)) continue;
       if (!LOOT_KEY_RE.test(key)) continue;
       out.push({
         kind: kind, path: path + "." + key,
-        key: key, value: val, set: function (v) { obj[this.key] = v; },
-        where: rootKey || ""
+        key: key, value: val,
+        set: function (v) { try { obj[this.key] = v; } catch (e) {} },
+        where: rootKey || "", store: store || null
       });
     }
   }
-  try {
-    for (var i = 0; i < localStorage.length && i < 60; i++) {
-      var sk = localStorage.key(i);
-      var raw = localStorage.getItem(sk);
-      if (!raw || raw.length > 60000) continue;
-      var parsed;
-      try { parsed = JSON.parse(raw); } catch (e) { continue; }
-      consider(parsed, "$" + sk, "storage", sk);
-    }
-  } catch (e) {}
-  try { consider(window.app, "app", "live", "app"); } catch (e) {}
-  try { if (window.anton) consider(window.anton, "anton", "live", "anton"); } catch (e) {}
+  var stores = lootStorageRoots();
+  for (var s = 0; s < stores.length; s++) {
+    consider(stores[s].parsed, "$" + stores[s].key, "storage", stores[s].key, stores[s]);
+  }
+  var names = ["app", "anton", "game", "player", "profile", "store", "user"];
+  var roots = [window.app, window.anton, window.game, window.player, window.profile, window.store, window.user];
+  for (var r = 0; r < roots.length; r++) {
+    if (!roots[r]) continue;
+    try { consider(roots[r], names[r], "live", names[r], null); } catch (e) {}
+  }
   return out;
 }
 
 function lootScan(forceToast) {
   var targets = lootNumericTargets();
   state.loot.targets = targets;
-  if (forceToast) toast(targets.length + " coin field(s) found");
+  state.loot.scannedAt = Date.now();
+  if (forceToast) {
+    toast(targets.length
+      ? targets.length + " currency field(s) found"
+      : "no coin fields — open the shop/home screen first");
+  }
   if (state.nativeRefs && state.nativeRefs.lootList) renderLootList();
   return targets;
 }
@@ -405,7 +560,7 @@ function renderLootList() {
   var targets = state.loot.targets;
   if (!targets.length) {
     refs.lootList.appendChild(h("div", "empty-line",
-      "nothing scanned yet — hit scan. values live in localStorage and app objects."));
+      "nothing scanned yet — hit scan. values live in localStorage, sessionStorage and live app objects."));
     return;
   }
   for (var i = 0; i < targets.length && i < 24; i++) {
@@ -419,77 +574,111 @@ function renderLootList() {
   }
 }
 
-function lootSetValue() {
-  if (!state.loot.targets.length) lootScan();
-  var value = Number(state.settings.coinValue) || 0;
+function lootApply(value, quiet) {
+  var targets = lootNumericTargets();
+  state.loot.targets = targets;
+  var stores = [];
   var applied = 0;
-  for (var i = 0; i < state.loot.targets.length; i++) {
+  for (var i = 0; i < targets.length; i++) {
     try {
-      var t = state.loot.targets[i];
-      t.set(value);
+      targets[i].set(value);
       applied++;
-      if (t.kind === "storage") {
-        try {
-          var raw = localStorage.getItem(t.where);
-          if (raw) localStorage.setItem(t.where, raw);
-        } catch (e) {}
-      }
+      var store = targets[i].store;
+      if (store && stores.indexOf(store) === -1) stores.push(store);
     } catch (e) {}
   }
+  for (var s = 0; s < stores.length; s++) writeLootStore(stores[s]);
   state.loot.sig = String(value);
   state.loot.unlockCount = applied;
-  toast(applied ? applied + " field(s) set to " + value : "nothing to set");
-  if (applied) {
-    confettiBurst("small");
-    nativeHaptic("success");
-    state.settings.lootDisplay = true;
-    saveSettings();
-    syncControls();
+  if (!quiet) {
+    toast(applied ? applied + " wallet field(s) → " + value : "no wallet fields found");
+    if (applied) {
+      confettiBurst("small");
+      nativeHaptic("success");
+    }
   }
+  return applied;
+}
+
+function lootSetValue() {
+  var value = Math.max(0, Math.floor(Number(state.settings.coinValue) || 0));
+  var applied = lootApply(value, false);
+  if (!applied) {
+    lootScan(true);
+    return;
+  }
+  state.settings.lootDisplay = true;
+  state.settings.lootPersist = true;
+  state.settings.patchResponses = true;
+  saveSettings();
+  installLootPatch();
+  installUnlockPatch();
+  syncControls();
   lootScan(false);
   paintLootHud();
+  renderLootList();
+  paintLootSummary();
+}
+
+function lootAutoTick() {
+  if (!state.settings.lootPersist) return;
+  var now = Date.now();
+  if (now - (state.loot.lastAuto || 0) < 4000) return;
+  state.loot.lastAuto = now;
+  var applied = lootApply(Math.max(0, Math.floor(Number(state.settings.coinValue) || 0)), true);
+  if (applied && state.tab === "loot") {
+    renderLootList();
+    paintLootSummary();
+  }
 }
 
 function unlockCosmetics() {
   var count = 0;
   var seen = [];
-  function consider(obj, depth) {
-    if (!obj || typeof obj !== "object" || depth > 6 || seen.indexOf(obj) !== -1) return;
+  var stores = [];
+  function consider(obj, depth, store) {
+    if (!obj || typeof obj !== "object" || depth > 8 || seen.indexOf(obj) !== -1) return;
     seen.push(obj);
     var keys;
     try { keys = Object.keys(obj); } catch (e) { return; }
     var cosmeticish = false;
-    for (var i = 0; i < keys.length && i < 90; i++) {
+    for (var i = 0; i < keys.length && i < 100; i++) {
       if (COSMETIC_KEY_RE.test(keys[i])) { cosmeticish = true; break; }
     }
-    for (var j = 0; j < keys.length && j < 90; j++) {
+    for (var j = 0; j < keys.length && j < 100; j++) {
       var key = keys[j];
       var val;
       try { val = obj[key]; } catch (e) { continue; }
       if (val && typeof val === "object") {
-        consider(val, depth + 1);
+        consider(val, depth + 1, store);
         continue;
       }
-      if (UNLOCK_FLAGS.indexOf(key) === -1 || typeof val !== "boolean") continue;
-      if (!cosmeticish && !/unlock|owned|lock/i.test(key)) continue;
-      try {
-        if (/lock/i.test(key) && !/unlock|isLocked/i.test(key)) obj[key] = false;
-        else obj[key] = true;
-        count++;
-      } catch (e) {}
+      if (typeof val === "boolean") {
+        if (UNLOCK_FLAGS.indexOf(key) === -1) continue;
+        if (!cosmeticish && !/unlock|owned|lock/i.test(key)) continue;
+        var want = /lock/i.test(key) && !/unlock|isLocked/i.test(key) ? false : true;
+        if (val !== want) {
+          try { obj[key] = want; count++; } catch (e) {}
+        }
+      } else if (typeof val === "number" && cosmeticish &&
+                 /^(price|cost|priceCoins|coinPrice|gemPrice)$/i.test(key) && val > 0) {
+        try { obj[key] = 0; count++; } catch (e) {}
+      }
     }
   }
-  try {
-    for (var i = 0; i < localStorage.length && i < 60; i++) {
-      var sk = localStorage.key(i);
-      if (!sk || !COSMETIC_KEY_RE.test(sk)) continue;
-      var parsed;
-      try { parsed = JSON.parse(localStorage.getItem(sk)); } catch (e) { continue; }
-      consider(parsed, 0);
-    }
-  } catch (e) {}
-  consider(window.app, 0);
-  toast(count ? "unlocked " + count + " flag(s)" : "no cosmetic arrays found");
+  var roots = lootStorageRoots();
+  for (var i = 0; i < roots.length; i++) {
+    if (!COSMETIC_KEY_RE.test(roots[i].key)) continue;
+    consider(roots[i].parsed, 0, roots[i]);
+    stores.push(roots[i]);
+  }
+  var apps = [window.app, window.anton, window.store, window.profile];
+  for (var a = 0; a < apps.length; a++) {
+    if (apps[a]) { try { consider(apps[a], 0, null); } catch (e) {} }
+  }
+  for (var s = 0; s < stores.length; s++) writeLootStore(stores[s]);
+  installUnlockPatch();
+  toast(count ? "unlocked " + count + " cosmetic flag(s)" : "no cosmetic flags found — open the wardrobe/shop");
   confettiBurst("small");
   nativeHaptic("success");
 }

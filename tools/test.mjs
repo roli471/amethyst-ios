@@ -234,6 +234,79 @@ console.log("amethyst harness");
   window.close();
 }
 
+/* 8. loot writes back to storage, quick bar, min, dock */
+{
+  const dom = makeDom();
+  const window = boot(dom);
+  await ready(dom);
+  const api = window.__amethyst;
+  window.localStorage.setItem("anton-profile", JSON.stringify({ wallet: { coins: 12, gems: 3 } }));
+  const applied = api.lootApply(5000);
+  check("loot applies fields", applied >= 2, String(applied));
+  const saved = JSON.parse(window.localStorage.getItem("anton-profile"));
+  check("loot writes coins back", saved.wallet.coins === 5000, String(saved.wallet.coins));
+  check("loot writes gems back", saved.wallet.gems === 5000, String(saved.wallet.gems));
+
+  api.open();
+  const shadow = window.document.getElementById("anton-cheat-host").shadowRoot;
+  const root = shadow.querySelector(".amethyst-root");
+  check("quick bar buttons", shadow.querySelectorAll(".quick-btn").length === 4,
+    String(shadow.querySelectorAll(".quick-btn").length));
+  shadow.querySelector(".min-toggle").click();
+  check("minimize toggles", root.classList.contains("amin"), root.className);
+  shadow.querySelector(".min-toggle").click();
+  check("minimize restores", !root.classList.contains("amin"), root.className);
+  api.dock("tl");
+  const shell = shadow.querySelector(".shell");
+  check("dock moves to top-left", shell.style.left === "22px" && shell.style.top === "22px",
+    shell.style.left + "/" + shell.style.top);
+  api.panelReset();
+  check("size reset", api.state.settings.width === 560 && api.state.settings.panelH === 720,
+    api.state.settings.width + "x" + api.state.settings.panelH);
+  window.close();
+}
+
+/* 9. highlighting works beyond known trainers */
+{
+  const dom = makeDom();
+  const window = boot(dom);
+  await ready(dom);
+  const api = window.__amethyst;
+  const { slide } = fakePlayer(
+    window, "mystery",
+    { a: "whisper", b: ["shout", "whisper"] },
+    '<div class="ex"><button class="opt">shout</button><button class="opt">whisper</button></div>'
+  );
+  api.state.settings.highlightCorrect = true;
+  api.state.plan = api.analyze(slide);
+  api.state.slide = slide;
+  api.state.panelOpen = true;
+  api.highlight();
+  const sh = window.document.getElementById("anton-cheat-host").shadowRoot;
+  const marks = sh.querySelectorAll(".hl-box");
+  check("unknown trainer still marks answer", marks.length >= 1, String(marks.length));
+
+  const dom2 = makeDom();
+  const window2 = boot(dom2);
+  await ready(dom2);
+  const api2 = window2.__amethyst;
+  const { slide: typed } = fakePlayer(
+    window2, "spelling",
+    { b: "hallo" },
+    '<div class="spell"><input class="answer-input" /><button class="key">h</button><button class="key">a</button></div>'
+  );
+  api2.state.settings.highlightCorrect = true;
+  api2.state.plan = api2.analyze(typed);
+  api2.state.slide = typed;
+  api2.state.panelOpen = true;
+  api2.highlight();
+  const sh2 = window2.document.getElementById("anton-cheat-host").shadowRoot;
+  check("typed task marks input", sh2.querySelectorAll(".hl-box").length >= 1,
+    String(sh2.querySelectorAll(".hl-box").length));
+  window.close();
+  window2.close();
+}
+
 console.log(failures ? `\n${failures} failure(s)` : "\nall checks passed");
 process.exit(failures ? 1 : 0);
 

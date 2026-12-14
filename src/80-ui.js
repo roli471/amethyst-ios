@@ -50,6 +50,11 @@ function buildUi() {
   status.innerHTML = '<span class="dot"></span><b data-role="status-text">waiting</b>';
   head.appendChild(status);
 
+  var minBtn = h("button", "icon-btn min-toggle");
+  minBtn.innerHTML = icon("chevron");
+  minBtn.title = "collapse / expand";
+  head.appendChild(minBtn);
+
   var ghostBtn = h("button", "icon-btn");
   ghostBtn.innerHTML = icon("hide");
   ghostBtn.title = "ghost mode (double-tap bubble)";
@@ -93,6 +98,10 @@ function buildUi() {
   searchInput.setAttribute("spellcheck", "false");
   search.appendChild(searchInput);
   contentHead.appendChild(search);
+
+  var quick = h("div", "quick-row");
+  quick.setAttribute("data-role", "quick-row");
+  contentHead.appendChild(quick);
   content.appendChild(contentHead);
 
   var scroll = h("div", "content-body");
@@ -115,6 +124,10 @@ function buildUi() {
   foot.appendChild(clockChip);
   var footSpacer = h("div", "foot-spacer");
   foot.appendChild(footSpacer);
+  var grip = h("div", "resize-grip");
+  grip.innerHTML = icon("resize");
+  grip.title = "drag to resize panel";
+  foot.appendChild(grip);
   var panicBtn = h("button", "mini-btn", "ghost");
   panicBtn.title = "hide panel, triple-tap to restore";
   foot.appendChild(panicBtn);
@@ -154,10 +167,10 @@ function buildUi() {
 
   els = {
     shell: shell, head: head, brand: brand, status: status,
-    ghostBtn: ghostBtn, closeBtn: closeBtn, rail: rail,
+    minBtn: minBtn, ghostBtn: ghostBtn, closeBtn: closeBtn, rail: rail,
     contentTitle: tspan, contentSub: csub, search: searchInput,
-    scroll: scroll, foot: foot, progressChip: progressChip,
-    pilotChip: pilotChip, clockChip: clockChip,
+    quick: quick, scroll: scroll, foot: foot, progressChip: progressChip,
+    pilotChip: pilotChip, clockChip: clockChip, grip: grip,
     panicBtn: panicBtn, hideBtn: hideBtn,
     orb: orb, hl: hl, beacon: beacon, confetti: confetti,
     hud: hud, toast: toastNode, dim: dim
@@ -180,9 +193,13 @@ function buildUi() {
 
   /* window controls */
   on(closeBtn, "click", function () { closePanel(); });
+  on(minBtn, "click", function () { toggleMin(); });
   on(ghostBtn, "click", function () { toggleGhost(); });
   on(panicBtn, "click", function () { toggleGhost(); });
   on(hideBtn, "click", function () { closePanel(); });
+
+  /* quick actions */
+  buildQuickBar();
 
   /* search */
   on(searchInput, "input", function () {
@@ -190,8 +207,12 @@ function buildUi() {
     applySearch();
   });
 
-  /* drag shell by the brand */
-  makeDraggable(shell, brand, POS_KEY, true);
+  /* drag the whole head (buttons excluded) */
+  makeDraggable(shell, head, POS_KEY, true);
+  setupResize(shell, grip);
+
+  state.panelMin = storeGet(MIN_KEY) === "1";
+  paintMin();
 
   /* bubble */
   setupOrb();
@@ -212,24 +233,53 @@ function buildUi() {
 }
 
 function clampShell() {
-  if (!els.shell) return;
+  if (!els.shell || !root) return;
+  var vw = window.innerWidth;
+  var vh = window.innerHeight;
   var rect = els.shell.getBoundingClientRect();
-  var left = rect.left;
-  var top = rect.top;
-  if (els.shell.style.left) {
-    left = Math.min(Math.max(6, left), window.innerWidth - Math.max(220, rect.width) - 6);
-    top = Math.min(Math.max(6, top), window.innerHeight - 90);
-    els.shell.style.left = left + "px";
-    els.shell.style.top = top + "px";
+  var style = els.shell.style;
+
+  var w = Math.min(Number(state.settings.width) || rect.width || 560, Math.max(320, vw - 16));
+  var h = Math.min(Number(state.settings.panelH) || rect.height || 720, Math.max(300, vh - 16));
+  state.settings.width = Math.round(w);
+  state.settings.panelH = Math.round(h);
+  root.style.setProperty("--panel-w", Math.round(w) + "px");
+  root.style.setProperty("--panel-h", Math.round(h) + "px");
+
+  if (style.width) {
+    var iw = parseFloat(style.width);
+    if (!isFinite(iw) || iw > vw - 8) style.width = Math.max(320, vw - 8) + "px";
+  }
+  if (style.height) {
+    var ih = parseFloat(style.height);
+    if (!isFinite(ih) || ih > vh - 8) style.height = Math.max(300, vh - 8) + "px";
+  }
+
+  if (style.left) {
+    var sl = parseFloat(style.left);
+    var st = parseFloat(style.top);
+    if (!isFinite(sl)) sl = 4;
+    if (!isFinite(st)) st = 4;
+    var maxLeft = Math.max(4, vw - Math.min(w, vw - 8) - 4);
+    var maxTop = Math.max(4, vh - 48);
+    style.left = Math.min(Math.max(4, sl), maxLeft) + "px";
+    style.top = Math.min(Math.max(4, st), maxTop) + "px";
   }
 }
 
 function makeDraggable(shell, handle, key, save) {
   var drag = null;
+
   function down(e) {
     if (e.button != null && e.button !== 0) return;
     if (state.settings.lockPosition) return;
+    if (e.target && e.target.closest &&
+        e.target.closest("button,input,select,textarea,a,.resize-grip")) return;
     var rect = shell.getBoundingClientRect();
+    if (window.innerWidth <= 760 && !shell.style.width) {
+      shell.style.width = rect.width + "px";
+      shell.style.height = rect.height + "px";
+    }
     drag = {
       dx: e.clientX - rect.left, dy: e.clientY - rect.top,
       moved: false, left: rect.left, top: rect.top
@@ -240,15 +290,17 @@ function makeDraggable(shell, handle, key, save) {
     }
     e.preventDefault();
   }
+
   function move(e) {
     if (!drag) return;
-    drag.moved = true;
-    var left = e.clientX - drag.dx;
-    var top = e.clientY - drag.dy;
+    if (Math.abs(e.clientX - drag.dx - drag.left) > 2 ||
+        Math.abs(e.clientY - drag.dy - drag.top) > 2) drag.moved = true;
     var w = shell.offsetWidth;
     var h = shell.offsetHeight;
-    left = Math.min(Math.max(0, left), window.innerWidth - w - 4);
-    top = Math.min(Math.max(0, top), window.innerHeight - Math.min(h, 80));
+    var maxLeft = Math.max(2, window.innerWidth - w - 2);
+    var maxTop = Math.max(2, window.innerHeight - Math.min(h, 48) - 2);
+    var left = Math.min(Math.max(2, e.clientX - drag.dx), maxLeft);
+    var top = Math.min(Math.max(2, e.clientY - drag.dy), maxTop);
     drag.left = left;
     drag.top = top;
     shell.style.left = left + "px";
@@ -256,18 +308,244 @@ function makeDraggable(shell, handle, key, save) {
     shell.style.right = "auto";
     shell.style.bottom = "auto";
   }
+
   function up() {
     if (!drag) return;
     shell.classList.remove("dragging");
     if (drag.moved && save) {
-      try { storeSet(key, JSON.stringify({ left: drag.left, top: drag.top })); } catch (e) {}
+      try {
+        storeSet(key, JSON.stringify({
+          left: Math.round(drag.left), top: Math.round(drag.top)
+        }));
+      } catch (e) {}
     }
     drag = null;
   }
+
   on(handle, "pointerdown", down);
   on(window, "pointermove", move);
   on(window, "pointerup", up);
   on(window, "pointercancel", up);
+}
+
+function setupResize(shell, grip) {
+  var drag = null;
+
+  function applySize(w, h) {
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var rect = shell.getBoundingClientRect();
+    var left = shell.style.left ? parseFloat(shell.style.left) : rect.left;
+    var top = shell.style.top ? parseFloat(shell.style.top) : rect.top;
+    var maxW = Math.max(340, vw - Math.max(0, left) - 10);
+    var maxH = Math.max(340, vh - Math.max(0, top) - 10);
+    w = Math.round(Math.min(maxW, Math.max(340, w)));
+    h = Math.round(Math.min(maxH, Math.max(340, h)));
+
+    root.style.setProperty("--panel-w", w + "px");
+    root.style.setProperty("--panel-h", h + "px");
+    state.settings.width = w;
+    state.settings.panelH = h;
+
+    if (vw <= 760) {
+      state.settings.sizeCustom = true;
+      shell.style.width = w + "px";
+      shell.style.height = h + "px";
+      if (shell.style.left) {
+        var nl = Math.min(parseFloat(shell.style.left), Math.max(2, vw - w - 2));
+        var nt = Math.min(parseFloat(shell.style.top) || 0, Math.max(2, vh - 48));
+        shell.style.left = Math.max(2, nl) + "px";
+        shell.style.top = Math.max(2, nt) + "px";
+      }
+    }
+    clampShell();
+  }
+
+  function down(e) {
+    if (e.button != null && e.button !== 0) return;
+    var rect = shell.getBoundingClientRect();
+    drag = { x: e.clientX, y: e.clientY, w: rect.width, h: rect.height };
+    shell.classList.add("resizing");
+    if (grip.setPointerCapture) {
+      try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function move(e) {
+    if (!drag) return;
+    applySize(drag.w + (e.clientX - drag.x), drag.h + (e.clientY - drag.y));
+  }
+
+  function up() {
+    if (!drag) return;
+    shell.classList.remove("resizing");
+    drag = null;
+    saveSettings();
+    if (state.tab === "style") syncControls();
+  }
+
+  on(grip, "pointerdown", down);
+  on(window, "pointermove", move);
+  on(window, "pointerup", up);
+  on(window, "pointercancel", up);
+  on(grip, "dblclick", function () { resetPanelSize(); });
+}
+
+function applyPanelSize(w, h, fs) {
+  var maxW = Math.max(340, window.innerWidth - 16);
+  var maxH = Math.max(340, window.innerHeight - 16);
+  state.settings.width = Math.max(340, Math.min(maxW, w));
+  state.settings.panelH = Math.max(340, Math.min(maxH, h));
+  if (fs) state.settings.fontSize = Math.max(11, Math.min(18, fs));
+  state.settings.sizeCustom = window.innerWidth <= 760;
+  if (els.shell && window.innerWidth <= 760) {
+    els.shell.style.width = state.settings.width + "px";
+    els.shell.style.height = state.settings.panelH + "px";
+  }
+  syncShellModes();
+  clampShell();
+  if (state.tab === "style" || state.tab === "tools") syncControls();
+  saveSettings();
+  toast("panel " + state.settings.width + "×" + state.settings.panelH);
+}
+
+function resetPanelSize() {
+  state.settings.width = 560;
+  state.settings.panelH = 720;
+  state.settings.fontSize = 14;
+  state.settings.sizeCustom = false;
+  if (els.shell) {
+    els.shell.style.width = "";
+    els.shell.style.height = "";
+  }
+  syncShellModes();
+  clampShell();
+  saveSettings();
+  if (state.tab === "style") syncControls();
+  toast("panel size reset");
+}
+
+function resetPanelPosition() {
+  if (els.shell) {
+    els.shell.style.left = "";
+    els.shell.style.top = "";
+    els.shell.style.right = "";
+    els.shell.style.bottom = "";
+  }
+  storeRemove(POS_KEY);
+  clampShell();
+  toast("docked bottom-right");
+}
+
+function dockPanel(pos) {
+  var style = els.shell && els.shell.style;
+  if (!style) return;
+  style.left = "";
+  style.right = "";
+  style.top = "";
+  style.bottom = "";
+  if (pos === "bl") {
+    style.left = "22px";
+    style.bottom = "22px";
+  } else if (pos === "tr") {
+    style.right = "22px";
+    style.top = "22px";
+  } else if (pos === "tl") {
+    style.left = "22px";
+    style.top = "22px";
+  } else {
+    style.right = "22px";
+    style.bottom = "22px";
+  }
+  storeRemove(POS_KEY);
+  clampShell();
+  toast("docked " + (pos || "br"));
+}
+
+function buildQuickBar() {
+  if (!els.quick) return;
+  clear(els.quick);
+
+  var solveBtn = h("button", "quick-btn primary");
+  solveBtn.innerHTML = icon("bolt") + "<span>Solve</span>";
+  solveBtn.title = "solve this slide now";
+  on(solveBtn, "click", function () { solveNow(); });
+
+  var autoBtn = h("button", "quick-btn");
+  autoBtn.setAttribute("data-q", "auto");
+  autoBtn.innerHTML = '<span>Auto</span>';
+  autoBtn.title = "toggle full auto-solve";
+  on(autoBtn, "click", function () {
+    state.settings.autoSolve = !state.settings.autoSolve;
+    onSettingChange("autoSolve");
+    saveSettings();
+    syncControls();
+    toast(state.settings.autoSolve ? "auto-solve on" : "auto-solve off");
+    nativeHaptic("light");
+  });
+
+  var speedBtn = h("button", "quick-btn speed");
+  speedBtn.setAttribute("data-q", "speed");
+  speedBtn.title = "cycle pilot speed";
+  on(speedBtn, "click", function () {
+    var speeds = [120, 200, 320, 480, 650];
+    var idx = speeds.indexOf(Number(state.settings.pilotSpeed));
+    state.settings.pilotSpeed = speeds[(idx + 1) % speeds.length];
+    onSettingChange("pilotSpeed");
+    saveSettings();
+    paintQuickBar();
+    toast("pilot " + state.settings.pilotSpeed + "ms");
+  });
+
+  var ghostBtn = h("button", "quick-btn");
+  ghostBtn.setAttribute("data-q", "ghost");
+  ghostBtn.innerHTML = icon("hide") + '<span class="q-full">Ghost</span>';
+  ghostBtn.title = "toggle ghost mode";
+  on(ghostBtn, "click", function () { toggleGhost(); });
+
+  if (state.settings.tabHotkeys) {
+    solveBtn.title = "solve this slide (alt+shift+s)";
+    ghostBtn.title = "toggle ghost mode (alt+shift+g)";
+  }
+
+  els.quick.appendChild(solveBtn);
+  els.quick.appendChild(autoBtn);
+  els.quick.appendChild(speedBtn);
+  els.quick.appendChild(ghostBtn);
+  paintQuickBar();
+}
+
+function paintQuickBar() {
+  if (!els.quick) return;
+  var autoBtn = els.quick.querySelector('[data-q="auto"]');
+  if (autoBtn) {
+    autoBtn.classList.toggle("on", !!state.settings.autoSolve);
+    autoBtn.innerHTML = "<span>" + (state.settings.autoSolve ? "Auto on" : "Auto") + "</span>";
+  }
+  var speedBtn = els.quick.querySelector('[data-q="speed"]');
+  if (speedBtn) speedBtn.textContent = state.settings.pilotSpeed + "ms";
+  var ghostBtn = els.quick.querySelector('[data-q="ghost"]');
+  if (ghostBtn) ghostBtn.classList.toggle("on", !!state.hidden);
+  if (root) root.classList.toggle("no-quick", !state.settings.quickBar);
+}
+
+function toggleMin() {
+  state.panelMin = !state.panelMin;
+  storeSet(MIN_KEY, state.panelMin ? "1" : "0");
+  paintMin();
+  nativeHaptic("light");
+}
+
+function paintMin() {
+  if (root) root.classList.toggle("amin", !!state.panelMin);
+  if (els.minBtn) {
+    els.minBtn.title = state.panelMin ? "expand" : "collapse";
+    els.minBtn.setAttribute("aria-expanded", state.panelMin ? "false" : "true");
+    var ic = els.minBtn.querySelector(".ic");
+    if (ic) ic.style.transform = state.panelMin ? "rotate(180deg)" : "";
+  }
 }
 
 function setupOrb() {
@@ -370,11 +648,24 @@ function setupGlobalGestures() {
     }
   }, true);
 
+  on(window, "resize", function () {
+    clampShell();
+    positionMarks();
+  });
+  on(document, "scroll", positionMarks, true);
   on(document, "keydown", function (e) {
     if (e.key === "Escape" && state.panelOpen) closePanel();
     if (e.altKey && (e.key === "a" || e.key === "A") && e.shiftKey) {
       e.preventDefault();
       togglePanel();
+    }
+    if (!state.settings.tabHotkeys) return;
+    if (!e.altKey || !e.shiftKey) return;
+    var k = String(e.key || "").toLowerCase();
+    var map = { s: solveNow, g: toggleGhost, m: toggleMin, p: openPanel };
+    if (map[k]) {
+      e.preventDefault();
+      map[k]();
     }
   });
 
@@ -394,6 +685,7 @@ function openPanel() {
   if (!root || captureActive()) return;
   state.panelOpen = true;
   root.classList.add("open");
+  clampShell();
   paintOpenState();
   ensureTab(state.tab);
   paintLessonLive();
@@ -421,6 +713,7 @@ function paintOpenState() {
   if (!root) return;
   root.classList.toggle("open", !!state.panelOpen);
   if (els.ghostBtn) els.ghostBtn.classList.toggle("accent", !!state.hidden);
+  paintQuickBar();
 }
 
 function setTab(id) {
@@ -631,6 +924,7 @@ function syncControls() {
   for (var a = 0; a < accents.length; a++) {
     accents[a].classList.toggle("on", accents[a].getAttribute("data-accent") === state.settings.accent);
   }
+  paintQuickBar();
 }
 
 function onSettingChange(key) {
@@ -682,6 +976,7 @@ function onSettingChange(key) {
     case "accent":
     case "opacity":
     case "width":
+    case "panelH":
     case "radius":
     case "fontSize":
     case "animations":
@@ -729,6 +1024,12 @@ function onSettingChange(key) {
     case "accentPage":
       syncShellModes();
       installPageFx();
+      break;
+    case "autoSolve":
+    case "pilotSpeed":
+    case "quickBar":
+    case "tabHotkeys":
+      paintQuickBar();
       break;
     default:
       break;
@@ -1030,6 +1331,7 @@ function renderTools() {
   ]);
   addToggle(scroll, "pilotHuman", "Human jitter", "Randomize each delay.");
   addToggle(scroll, "pilotFallback", "Solution fallback", "Press the app's solution when the DOM is unreadable.");
+  addToggle(scroll, "solverWatchdog", "Stall watchdog", "When nothing goes green for a while, press solution instead of waiting.");
   addField(scroll, "pilotMaxTries", "Max tries", "Retries per step before moving on.", { type: "number", number: true });
   addToggle(scroll, "pilotForceSkip", "Force skip", "Call playNextSlide when a slide won't advance.");
   addToggle(scroll, "pilotMarathon", "Marathon", "Hunt the next level on the finish screen.");
@@ -1211,22 +1513,48 @@ function renderStyle() {
   scroll.appendChild(chips);
 
   sec(scroll, "Panel");
-  addField(scroll, "opacity", "Opacity %", "0–100. Values under 60 get ghosty.", { type: "number", number: true });
-  addField(scroll, "width", "Width px", "Desktop panel width. Ignored on phones.", { type: "number", number: true });
+  addField(scroll, "opacity", "Opacity %", "65–100. Lower drops the shell toward glass; 100 is solid.", { type: "number", number: true });
+  addField(scroll, "width", "Width px", "Panel width. On phones it becomes an explicit size.", { type: "number", number: true });
+  addField(scroll, "panelH", "Height px", "Panel height. Clamps to the screen on phones.", { type: "number", number: true });
   addField(scroll, "radius", "Corner radius", "How round the shell is.", { type: "number", number: true });
   addField(scroll, "fontSize", "Font size px", "Base scale for every label.", { type: "number", number: true });
+  var presets = row(scroll, "Size presets", "Tap a chip, drag the grip in the footer, or double-tap it to reset.");
+  var presetRow = h("div", "chip-row");
+  [
+    ["small", 440, 560, 13],
+    ["medium", 560, 720, 14],
+    ["large", 680, 820, 15],
+    ["max", Math.max(560, window.innerWidth - 24), Math.max(640, window.innerHeight - 24), 15]
+  ].forEach(function (preset) {
+    var chip = h("button", "chip", preset[0]);
+    on(chip, "click", function () { applyPanelSize(preset[1], preset[2], preset[3]); });
+    presetRow.appendChild(chip);
+  });
+  presets.appendChild(presetRow);
+  addButton(scroll, "Reset size", "Back to 560 × 720 at 14px.", resetPanelSize, "", "resize");
+  addButton(scroll, "Reset position", "Dock the panel bottom-right again.", resetPanelPosition, "", "resize");
+  var docks = row(scroll, "Dock corners", "Snap the shell to a corner without dragging.");
+  var dockRow = h("div", "chip-row");
+  [["br", "bottom right"], ["bl", "bottom left"], ["tr", "top right"], ["tl", "top left"]].forEach(function (d) {
+    var chip = h("button", "chip", d[1]);
+    on(chip, "click", function () { dockPanel(d[0]); });
+    dockRow.appendChild(chip);
+  });
+  docks.appendChild(dockRow);
   addSeg(scroll, "density", "Density", "Comfy gives each row breathing room.", [
     { value: "comfy", label: "comfy" },
     { value: "compact", label: "compact" }
   ]);
-  addToggle(scroll, "compact", "Compact panel", "Tighter shell height, more rows per screen.");
+  addToggle(scroll, "quickBar", "Quick bar", "Solve / auto / speed / ghost strip under the search.");
+  addToggle(scroll, "tabHotkeys", "Hotkeys", "alt+shift+s solve · +g ghost · +m minimize · +p panel.");
+  addToggle(scroll, "compact", "Compact panel", "Tighter shell height, more rows per screen; cards get denser.");
   addToggle(scroll, "railLabels", "Rail labels", "Show icon labels in the sidebar.");
   addToggle(scroll, "animations", "Animations", "Slide, pulse and ring motion.");
   addToggle(scroll, "blur", "Backdrop blur", "Glass effect behind the shell.");
   addToggle(scroll, "shadow", "Deep shadow", "Drop shadow around the panel.");
   addToggle(scroll, "scanlines", "Scanlines", "Subtle CRT overlay.");
   addToggle(scroll, "rainbow", "Rainbow edge", "Accent border cycles hue.");
-  addToggle(scroll, "lockPosition", "Lock position", "Stop the brand from dragging the panel.");
+  addToggle(scroll, "lockPosition", "Lock position", "Stop the header and brand from dragging the panel.");
   addToggle(scroll, "showClock", "Clock", "HH:MM in the footer.");
   addToggle(scroll, "showFooter", "Footer", "Footer chip strip.");
   addToggle(scroll, "showVersion", "Version", "Version rail text.");
@@ -1259,7 +1587,8 @@ function renderStyle() {
 function argsAccent(name) {
   var map = {
     void: "#b18cff", carbon: "#ffb26b", abyss: "#66d9ff",
-    sakura: "#ff8fab", terminal: "#9ef0b7", chalk: "#7a5cff"
+    sakura: "#ff8fab", terminal: "#9ef0b7", aurora: "#7ef0d0",
+    ember: "#ff9f6b", chalk: "#7a5cff"
   };
   return map[name] || "#b18cff";
 }
@@ -1296,7 +1625,9 @@ function renderLoot() {
   grid.appendChild(unlock);
   scroll.appendChild(grid);
 
-  addField(scroll, "coinValue", "Coin value", "Written into every scanned numeric field.", { type: "number", number: true });
+  addField(scroll, "coinValue", "Coin value", "Written into every scanned numeric field, re-applied every few seconds.", { type: "number", number: true });
+  addToggle(scroll, "lootPersist", "Persist coins", "Re-applies the coin value while the app runs and saves it back to storage.");
+  addToggle(scroll, "patchResponses", "Patch wallet traffic", "Rewrite wallet/shop responses in flight: coins never drop, prices zero.");
   addToggle(scroll, "lootDisplay", "Loot badge", "Little gem badge on the bubble while the cheat is active.");
 
   sec(scroll, "Targets");
@@ -1310,11 +1641,13 @@ function renderLoot() {
   sec(scroll, "How it works");
   var note = h("div", "steps");
   note.textContent =
-    "1. scan walks localStorage first, then window.app.\n" +
+    "1. scan walks localStorage, sessionStorage, then live app objects.\n" +
     "2. coin-like keys: coin, gem, credit, gold, token, boost, streak.\n" +
-    "3. set coins rewrites the numbers in place; reload if the UI cached them.\n" +
-    "4. unlock cosmetics flips owned/unlocked booleans on cosmetic-ish objects only.\n" +
-    "5. nothing is sent anywhere; all of it is local page state.";
+    "3. set coins writes numbers in place AND saves JSON back to storage.\n" +
+    "4. persist keeps re-applying every few seconds while the app runs.\n" +
+    "5. wallet traffic patch inflates wallet responses and zeroes shop prices.\n" +
+    "6. unlock flips owned/unlocked booleans and zeroes cosmetic prices.\n" +
+    "7. nothing is sent anywhere; all of it is local page state.";
   scroll.appendChild(note);
 
   paintLootSummary();

@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "release tag, e.g. v3.0.1"
+        description: "release tag, e.g. v3.2.0"
         required: true
-        default: "v3.0.1"
+        default: "v3.2.0"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -83,17 +83,29 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
-          **Amethyst v3.0.1** — the full rebuild for ANTON, with the panel-fix pass.
+          **Amethyst v3.2.0** — readable panel, real solver, working loot.
 
-          ### Fixed in 3.0.1
-          - The panel now actually paints in WebKit. The shadow-root stylesheet was
-            scoping every rule to the host element's document ID, which cannot match
-            from inside a shadow tree; all 223 rules now use `:host`. This is the
-            bug that made the IPA show no GUI.
-          - The gem orb has a real default position (bottom-right, above the home
-            indicator) instead of falling at the top-left corner under the notch.
-          - The extension ships PNG icons and a plain-text INSTALL file, so Chrome's
-            extension page has a proper card and the unpacked-folder steps are clear.
+          ### New in 3.2.0
+          - Contrast pass everywhere: the shadow-DOM button reset was beating
+            every class rule, so buttons and tabs had no background or padding
+            and inherited the page ink. Fixed with `:where()`, explicit `--fg`,
+            brighter tokens, and hover / active / focus states.
+          - Coins and unlock persist: loot rewrites the parent JSON back to
+            localStorage and sessionStorage, re-applies on a timer, and patches
+            wallet and inventory traffic in flight. Unlock flips owned and
+            unlocked flags and zeroes cosmetic prices.
+          - Auto-solve actually runs the step plan, verifies green, retries stuck
+            steps and falls back to the app solution. Manual Solve reports the
+            outcome.
+          - Highlighting works on every task: tap, tapOrType, tapIndex, type,
+            dot, drag, continue, plus an answer-word fallback and an input ring
+            for typed tasks.
+          - Drag and resize fixed on desktop and phone: the `!important` shell
+            rule is gone, clamping runs on open / resize / drag / window resize,
+            size presets, corner docks, double-tap grip reset.
+          - Panel toys: collapsible shell, quick action bar, alt+shift+s/g/m/p
+            hotkeys, aurora and ember themes, solid mode at 100 opacity, and the
+            WebKit stale-composite ghosting is fixed.
 
           ### Web
           - Browser site: https://ropro15.github.io/anton-cheat/
@@ -106,13 +118,6 @@ jobs:
           - `AntonCheat-ios.ipa` is unsigned. Sideload with AltStore, Sideloadly or TrollStore.
           - Five quick taps on the title bar toggles the AMETHYST panel; a single tap opens navigation.
           - Stream proof hides the panel and native chrome on UIKit capture (Classroom, QuickTime, AirPlay, ReplayKit) and covers the app-switcher snapshot.
-
-          ### Highlights
-          - Rebuilt six-tab panel with rail navigation, themes, accents and a searchable control list.
-          - Real auto mode: analyze, tap, type, drag, check, continue, retry, fall back to the app solution.
-          - Highlight overlay for choices, gaps, word builder, typing keys, pictures and drag pairs.
-          - Score lab, infinite tries, time scale, coin/cosmetic lab, page visuals.
-          - Ghost Link answers over MQTT-over-WebSocket to a second device.
 
           If you only want the userscript, grab it below — no IPA needed.
           EOF

@@ -259,8 +259,10 @@ function syncShellModes() {
   if (!root) return;
   var s = state.settings;
   root.classList.toggle("is-compact", !!s.compact);
+
   root.classList.toggle("no-anim", !s.animations);
   root.classList.toggle("no-blur", !s.blur);
+  root.classList.toggle("solid", (Number(s.opacity) || 100) >= 100);
   root.classList.toggle("no-shadow", !s.shadow);
   root.classList.toggle("rainbow", !!s.rainbow);
   root.classList.toggle("scanlines", !!s.scanlines);
@@ -271,16 +273,26 @@ function syncShellModes() {
   if (els.clockChip) els.clockChip.style.display = s.showClock ? "" : "none";
   var railVer = els.rail ? els.rail.querySelector(".rail-foot") : null;
   if (railVer) railVer.style.display = s.showVersion ? "" : "none";
-  if (els.shell) els.shell.style.height = s.compact ? "min(58vh, 470px)" : "";
+  var panelW = Math.max(340, Math.min(1100, Number(s.width) || 560));
+  var panelH = Math.max(380, Math.min(1200, Number(s.panelH) || 720));
+  if (s.compact) panelH = Math.round(panelH * 0.72);
   root.style.setProperty("--accent", s.accent);
-  root.style.setProperty("--accent-soft", rgba(s.accent, 0.16));
-  root.style.setProperty("--accent-line", rgba(s.accent, 0.4));
+  root.style.setProperty("--accent-soft", rgba(s.accent, 0.2));
+  root.style.setProperty("--accent-line", rgba(s.accent, 0.5));
   root.style.setProperty("--radius", (Number(s.radius) || 14) + "px");
-  root.style.setProperty("--fs", (Number(s.fontSize) || 13) + "px");
-  root.style.setProperty("--panel-w", (Number(s.width) || 470) + "px");
-  root.style.setProperty("--panel-a", String((Number(s.opacity) || 97) / 100));
+  root.style.setProperty("--fs", (Number(s.fontSize) || 14) + "px");
+  root.style.setProperty("--panel-w", panelW + "px");
+  root.style.setProperty("--panel-h", panelH + "px");
+  if (els.shell && window.innerWidth <= 760 && s.sizeCustom) {
+    els.shell.style.width = Math.min(panelW, window.innerWidth - 16) + "px";
+    els.shell.style.height = Math.min(panelH, window.innerHeight - 16) + "px";
+  }
+  root.style.setProperty("--panel-a", String((Number(s.opacity) || 100) / 100));
   var theme = THEMES[s.theme] || THEMES.void;
   for (var k in theme) root.style.setProperty("--" + k.replace(/[A-Z]/g, function (m) { return "-" + m.toLowerCase(); }), theme[k]);
+  var alpha = Math.max(0.65, Math.min(1, (Number(s.opacity) || 100) / 100));
+  root.style.setProperty("--bg-a", rgba(theme.bg, alpha));
+  root.style.setProperty("--bg2-a", rgba(theme.bg2, alpha));
   applyDim();
   document.documentElement.classList.toggle("amethyst-page-accent", !!s.accentPage);
 }
@@ -321,6 +333,7 @@ function updateLive(lp, slide) {
   paintSlideMeta(lp, slide);
   paintProgress(lp);
   paintStats(lp);
+  maybeRefreshHighlight();
   updateBeacons();
   positionMarks();
 }
