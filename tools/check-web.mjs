@@ -49,6 +49,7 @@ for (const required of [
   "extension/icons/icon128.png",
   "dist/amethyst.user.js",
   "dist/bookmarklet.txt",
+  "dist/shortcut-probe.js",
   "ios/AntonCheat/AntonCheat.js"
 ]) {
   if (!existsSync(join(root, required))) fail("missing build output: " + required);

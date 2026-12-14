@@ -90,6 +90,18 @@
     because Safari keeps every site in its own sandbox.</p>
   </div>
 
+  <div class="note">
+    <b>Ran it and nothing appeared?</b>
+    <p>Start with the probe. It is 1 KB, paints a yellow bar on the page and returns a
+    result you can read. If the probe shows up, the shortcut is wired right and the
+    problem is the big paste. If it does not, the shortcut is not reaching the tab.</p>
+    <div class="actions">
+      <button class="btn sm primary" id="copy-probe">Copy probe</button>
+      <a class="btn sm" href="dist/shortcut-probe.js" download>Download probe</a>
+    </div>
+    <div class="status" id="probe-status">loading…</div>
+  </div>
+
   <section class="method" style="border-top:0;margin-top:8px">
     <h2>Method A — Shortcuts <span class="tag">recommended</span></h2>
     <p>Shortcuts can run JavaScript on the page you are looking at. It survives Safari
@@ -116,6 +128,8 @@
         <p>Tap the code field inside the action (it shows a placeholder like
         <code>document.title</code>), select everything, paste. The field will look like a wall
         of code — that is correct.</p>
+        <p>Under the action add <b>Show Result</b> so the next screen tells you whether the
+        script ran. AMETHYST returns <code>amethyst 3.2.5 ready</code> when it boots.</p>
       </li>
       <li>
         <b>Name it and allow scripts</b>
@@ -126,14 +140,17 @@
       <li>
         <b>Make it appear in the Share Sheet</b>
         <p>Tap the shortcut's <b>ⓘ</b> (or the share icon) → enable <b>Show in Share Sheet</b>.
-        Under <b>Receive</b>, allow <b>URLs</b> and <b>Safari web pages</b>.</p>
+        Under <b>Receive</b> turn off everything except <b>Web Pages</b> (Safari web page).</p>
+        <p>Leave <b>URLs</b> and <b>Text</b> off. If Text is on, Safari hands the shortcut a
+        string and the action fails with “no conversion of Text to Safari web page”.</p>
       </li>
       <li>
         <b>Run it on ANTON</b>
         <p>Open <b>anton.app</b> in Safari and log in. Tap <b>Share</b> (the square with the
         arrow) → scroll the app list → <b>Amethyst</b>.</p>
-        <p>The first time, Safari asks <b>“Allow Amethyst to run JavaScript on this page?”</b>
-        → tap <b>Always Allow</b>. Wait one or two seconds.</p>
+        <p>If Amethyst asks for input, choose the <b>Safari web page</b>, not the URL.
+        Then answer the Safari prompt <b>“Allow Amethyst to run JavaScript on this page?”</b>
+        with <b>Always Allow</b>. Wait one or two seconds.</p>
       </li>
       <li>
         <b>Open the panel</b>
@@ -205,7 +222,10 @@
     <table class="trouble">
       <tr><th>No “Run JavaScript on Webpage” action</th><td>Update iOS to 15+. On iOS 16/17 it lives under <b>Web</b> in the action search. Restart the Shortcuts app after updating.</td></tr>
       <tr><th>“Allow Running Scripts” toggle missing</th><td><b>Settings → Shortcuts → Advanced</b>. On iOS 16 it is inside the Shortcuts app → <b>Settings</b> tab, not the system Settings app.</td></tr>
-      <tr><th>Shortcut does nothing</th><td>It must run on an <b>anton.app</b> tab, not on this site. Check the Share Sheet is sending the page URL, and that the shortcut has <b>Show in Share Sheet</b> on.</td></tr>
+      <tr><th>“Keine Konvertierung von Text in Safari-Webseite” / “no conversion of Text to Safari web page”</th><td>The action got text, not the page. Two fixes: (1) shortcut <b>ⓘ</b> → <b>Receive</b> → turn <b>Web Pages</b> on, <b>Text</b> and <b>URLs</b> off; (2) tap the input chip under “Run JavaScript on Webpage” and pick <b>Shortcut Input</b>. Then run it from <b>Share → Amethyst</b> on the anton.app tab, never by pasting text into the shortcut.</td></tr>
+      <tr><th>Shortcut does nothing</th><td>It must run on an <b>anton.app</b> tab, not on this site. Check the Share Sheet is sending the page URL, and that the shortcut has <b>Show in Share Sheet</b> on. Run <a href="#copy-probe" style="color:var(--accent)">the probe</a> first — if the yellow bar appears, the action works and the injector paste is the problem.</td></tr>
+      <tr><th>“It ran” but no gem appears</th><td>Add <b>Show Result</b> under the action. If it prints <code>amethyst 3.2.5 ready</code> the panel is mounted but hidden behind Safari's overlay — scroll, wait a second, or tap the page once. If it prints nothing, the code field is empty.</td></tr>
+      <tr><th>Probe prints <code>app=undefined</code></th><td>Shortcuts is not seeing the page's own JavaScript on that tab. Use the bookmark method instead, or install the Safari extension — both run in the real page world.</td></tr>
       <tr><th>“Not allowed to run JavaScript”</th><td>Turn on <b>Allow Running Scripts</b>, then run it again and answer <b>Always Allow</b> on the Safari prompt.</td></tr>
       <tr><th>Gem bubble missing</th><td>Wait two seconds and scroll — the bubble sits bottom-right. If the page reloaded, run the shortcut again. Check you are logged in.</td></tr>
       <tr><th>Panel closes when the page changes</th><td>Expected without an extension: each new page needs one more <b>Share → Amethyst</b> (or bookmark) tap.</td></tr>
@@ -232,8 +252,10 @@
 <script>
 (function () {
   var status = document.getElementById("status");
+  var probeStatus = document.getElementById("probe-status");
   var js = "";
   var bm = "";
+  var probe = "";
 
   function toast(text) {
     var el = document.getElementById("toast");
@@ -274,8 +296,17 @@
     .then(function (code) { bm = code.trim(); })
     .catch(function () {});
 
+  fetch("dist/shortcut-probe.js", { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error("missing")); })
+    .then(function (code) {
+      probe = code;
+      probeStatus.textContent = "probe ready · " + Math.round(probe.length / 1024 * 10) / 10 + " KB";
+    })
+    .catch(function () { probeStatus.textContent = "probe missing — run node tools/build.mjs"; });
+
   document.getElementById("copy-js").onclick = function () { copy(js, "injector"); };
   document.getElementById("copy-bm").onclick = function () { copy(bm, "bookmarklet"); };
+  document.getElementById("copy-probe").onclick = function () { copy(probe, "probe"); };
 })();
 </script>
 </body>

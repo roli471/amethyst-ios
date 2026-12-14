@@ -15,6 +15,16 @@ default.
 
 ---
 
+## What's new in v3.2.5
+
+- **Shortcuts fix:** the injector calls `completion("amethyst 3.2.5 ready")`, so
+  "Run JavaScript on Webpage" reports a result instead of silence. Boot errors
+  paint a yellow bar with the message.
+- **Re-mount:** running the shortcut again after the flag was set now rebuilds
+  the panel if the host is gone.
+- **Probe:** `dist/shortcut-probe.js` (1 KB) proves the shortcut reaches the tab
+  and reports `app=object`; the copy button is on the Apple guide.
+
 ## What's new in v3.2.4
 
 - **Apple tutorial:** `web/apple.html` — a step-by-step iPhone/iPad guide for

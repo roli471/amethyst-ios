@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "release tag, e.g. v3.2.4"
+        description: "release tag, e.g. v3.2.5"
         required: true
-        default: "v3.2.4"
+        default: "v3.2.5"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -133,7 +133,19 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
-          **Amethyst v3.2.4** — Apple tutorial + no-extension browser version on Pages, Safari extension with page-world API access, plus the 3.2.3 win repair and 3.2.1 loot fixes.
+          **Amethyst v3.2.5** — Shortcuts fixes: the injector reports ready, retries its own mount, and ships a probe. Plus the Apple tutorial, the no-extension browser version and the Safari extension.
+
+          ### Fixes in 3.2.5
+          - Shortcuts "Run JavaScript on Webpage": the injector now calls
+            `completion("amethyst 3.2.5 ready")`, so "Show Result" prints a
+            result instead of staying silent. Boot errors paint a yellow bar
+            on the page with the message.
+          - Re-running the shortcut after the panel flag was set now re-mounts
+            the panel if the host is gone, instead of returning early.
+          - Pages evaluate before DOMContentLoaded now boot on a 900 ms
+            fallback, not only on the DOMContentLoaded event.
+          - New `shortcut-probe.js` (1 KB) in `dist/`: paste it first to prove
+            the shortcut reaches the tab and reports `app=object`.
 
           ### New in 3.2.4
           - Apple tutorial: apple.html — iPhone/iPad Shortcuts and bookmark
@@ -217,6 +229,7 @@ jobs:
           ### Web
           - Browser site: https://ropro15.github.io/anton-cheat/
           - Browser version (no extension): https://ropro15.github.io/anton-cheat/browser.html — bookmarklet, Shortcuts, console paste.
+          - Apple tutorial: https://ropro15.github.io/anton-cheat/apple.html — Shortcuts and bookmark walkthrough, plus the 1 KB probe.
           - Chrome / Edge extension: download `amethyst-extension.zip`, unzip, load the folder unpacked.
           - Safari: `AmethystSafari-mac.app.zip` (unsigned app) or `AmethystSafari-ios.ipa`; enable in Safari > Settings > Extensions. Raw bundle: `amethyst-safari.zip`.
           - Userscript: `amethyst.user.js` (Userscripts, Stay, Tampermonkey, Violentmonkey).

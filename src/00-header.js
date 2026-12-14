@@ -8,10 +8,14 @@
  * Source is split under src/ and stitched into one file by tools/build.mjs.
  */
 
-var VERSION = "3.2.4";
-var BUILD_TAG = "amethyst.3.2.4";
+var VERSION = "3.2.5";
+var BUILD_TAG = "amethyst.3.2.5";
 
-if (window.__antonCheatLoaded) return;
+if (window.__antonCheatLoaded) {
+  /* a previous run may have set the flag without mounting (Safari shortcuts
+     evaluate in a page that later reloaded). Rebuild only when the host is gone. */
+  if (document.getElementById("anton-cheat-host")) return;
+}
 window.__antonCheatLoaded = true;
 window.__antonCheatVersion = VERSION;
 var HOST_ID = "anton-cheat-host";

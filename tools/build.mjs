@@ -71,7 +71,7 @@ mkdirSync(join(root, "dist"), { recursive: true });
 const userscript = `// ==UserScript==
 // @name         Amethyst for ANTON
 // @namespace    llc.olltaterfx.amethyst
-// @version      3.2.4
+// @version      3.2.5
 // @description  On-device answer key, autopilot and score lab for anton.app
 // @match        https://anton.app/*
 // @match        https://*.anton.app/*
@@ -83,6 +83,33 @@ const userscript = `// ==UserScript==
 ${bundle}`;
 writeFileSync(join(root, "dist", "amethyst.user.js"), userscript, "utf8");
 console.log("wrote dist\\amethyst.user.js");
+
+/* Shortcuts probe: tiny script that proves the action runs on the live tab and
+   reports whether page-world globals are reachable. Paste into
+   "Run JavaScript on Webpage" before the full injector. */
+const probe = `/* AMETHYST probe — Run JavaScript on Webpage, then add "Show Result". */
+(function () {
+  var out = "href=" + location.href +
+    " | ready=" + document.readyState +
+    " | app=" + (typeof window.app) +
+    " | log=" + (typeof window.log) +
+    " | host=" + !!document.getElementById("anton-cheat-host");
+  try {
+    var old = document.getElementById("amethyst-probe");
+    if (old) old.remove();
+    var box = document.createElement("div");
+    box.id = "amethyst-probe";
+    box.textContent = "AMETHYST PROBE OK · " + out;
+    box.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;" +
+      "background:#120811;color:#ffd166;border:1px solid #ffd166;border-radius:10px;" +
+      "padding:10px 12px;font:600 12px/1.45 -apple-system,system-ui,sans-serif;word-break:break-all";
+    (document.body || document.documentElement).appendChild(box);
+  } catch (e) {}
+  try { if (typeof completion === "function") completion(out); } catch (e2) {}
+})();
+`;
+writeFileSync(join(root, "dist", "shortcut-probe.js"), probe, "utf8");
+console.log("wrote dist\\shortcut-probe.js — " + (probe.length / 1024).toFixed(1) + " KB");
 
 /* bookmarklet: the whole bundle, URI-encoded */
 const bookmarklet = "javascript:" + encodeURIComponent(

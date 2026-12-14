@@ -397,15 +397,25 @@ console.log("amethyst harness");
     { url: "https://anton.app/", pretendToBeVisual: true, runScripts: "dangerously", virtualConsole: vc }
   );
   const sw = sdom.window;
+  const done = [];
+  sw.completion = (t) => done.push(t);
   sw.eval(bootJs);
   await new Promise((r) => setTimeout(r, 120));
   const apiRef = sw.__amethyst;
   check("safari boot injects into page world", !!apiRef);
   check("safari boot exposes the win API", !!apiRef && typeof apiRef.win === "function");
   check("safari boot exposes coin API", !!apiRef && typeof apiRef.lootSet === "function");
+  check("shortcuts completion reports ready", done.some((t) => /amethyst .* ready/.test(String(t))),
+    done.join(","));
   sw.eval(bootJs);
   await new Promise((r) => setTimeout(r, 40));
   check("safari boot is idempotent", sw.__amethyst === apiRef);
+
+  /* a page that dropped the host while the flag stayed set must re-mount */
+  sw.document.getElementById("anton-cheat-host").remove();
+  sw.eval(bootJs);
+  await new Promise((r) => setTimeout(r, 200));
+  check("shortcuts re-run re-mounts a missing panel", !!sw.document.getElementById("anton-cheat-host"));
   sw.close();
 }
 

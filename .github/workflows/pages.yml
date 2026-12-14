@@ -38,6 +38,7 @@ jobs:
           cp -R web/. _site/
           cp dist/amethyst.user.js _site/dist/
           cp dist/bookmarklet.txt _site/dist/
+          cp dist/shortcut-probe.js _site/dist/
           cp dist/AntonCheat-ios.ipa _site/dist/ 2>/dev/null || true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

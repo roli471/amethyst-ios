@@ -16,10 +16,14 @@
  * Source is split under src/ and stitched into one file by tools/build.mjs.
  */
 
-var VERSION = "3.2.4";
-var BUILD_TAG = "amethyst.3.2.4";
+var VERSION = "3.2.5";
+var BUILD_TAG = "amethyst.3.2.5";
 
-if (window.__antonCheatLoaded) return;
+if (window.__antonCheatLoaded) {
+  /* a previous run may have set the flag without mounting (Safari shortcuts
+     evaluate in a page that later reloaded). Rebuild only when the host is gone. */
+  if (document.getElementById("anton-cheat-host")) return;
+}
 window.__antonCheatLoaded = true;
 window.__antonCheatVersion = VERSION;
 var HOST_ID = "anton-cheat-host";
@@ -7052,10 +7056,53 @@ window.__amethyst = {
   min: toggleMin,
   ui: function () { return { host: !!host, root: !!root, els: Object.keys(els) }; }
 };
+var bootStarted = false;
+
+/* Shortcuts' Run JavaScript on Webpage hands us completion(); calling it ends
+   the action cleanly and reports what happened in "Show Result". Browsers and
+   the extension do not define it, so the call is optional. */
+function finishShortcut(text) {
+  try {
+    if (typeof completion === "function") completion(text);
+  } catch (e) {}
+}
+
+function bootError(err) {
+  var msg = err && err.message ? err.message : String(err);
+  dlog("boot error", msg);
+  try {
+    var box = document.getElementById("anton-cheat-boot-error");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "anton-cheat-boot-error";
+      box.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;" +
+        "background:#2a0d16;color:#ffd166;border:1px solid #ffd166;border-radius:10px;" +
+        "padding:10px 12px;font:600 12px/1.45 -apple-system,system-ui,sans-serif;word-break:break-word";
+      (document.body || document.documentElement).appendChild(box);
+    }
+    box.textContent = "AMETHYST boot error: " + msg;
+  } catch (e2) {}
+  finishShortcut("amethyst error: " + msg);
+}
+
+function bootStart() {
+  if (bootStarted) return;
+  bootStarted = true;
+  try {
+    init();
+    finishShortcut("amethyst " + VERSION + " ready");
+  } catch (e) {
+    bootError(e);
+  }
+}
+
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", init, { once: true });
+  document.addEventListener("DOMContentLoaded", bootStart, { once: true });
+  /* Shortcuts usually evaluates after load; this covers contexts that stay
+     "loading" because the parser is paused around the injection. */
+  setTimeout(bootStart, 900);
 } else {
-  init();
+  bootStart();
 }
 
 })();
