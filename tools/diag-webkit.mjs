@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { webkit } from "playwright";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const bundle = readFileSync(join(root, "ios", "AntonCheat", "AntonCheat.js"), "utf8");
+const bundlePath = process.argv[2] || join(root, "ios", "AntonCheat", "AntonCheat.js");
+const bundle = readFileSync(bundlePath, "utf8");
 
 const fixture = `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -65,7 +66,13 @@ const report = await page.evaluate(() => {
   const cs = (el) => el ? getComputedStyle(el) : null;
   const orbStyle = cs(orb);
   const shellStyle = cs(shell);
+  const css = host && host.shadowRoot && host.shadowRoot.querySelector("style")
+    ? host.shadowRoot.querySelector("style").textContent
+    : "";
   return {
+    bundle: (window.__amethyst && window.__amethyst.version) || null,
+    cssHostRules: (css.match(/:host/g) || []).length,
+    cssIdRules: (css.match(/#anton-cheat-host/g) || []).length,
     flag: !!window.__antonCheatLoaded,
     api: !!(window.__amethyst && window.__amethyst.ui),
     host: !!host,
