@@ -21,6 +21,7 @@ window.__amethystKahootVersion = VERSION;
 var HOST_ID = "amethyst-kahoot-host";
 var CFG_KEY = "amethyst-kahoot-cfg-v1";
 var POS_KEY = "amethyst-kahoot-pos-v1";
+var BUBBLE_KEY = "amethyst-kahoot-bubble-v1";
 var OPEN_KEY = "amethyst-kahoot-open-v1";
 var SEEN_KEY = "amethyst-kahoot-seen-v1";
 var QUIZ_API = "https://create.kahoot.it/rest/kahoots";

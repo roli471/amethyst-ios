@@ -137,7 +137,14 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
-          **Amethyst v3.3.0** — one IPA, two sites: ANTON and Kahoot. The Kahoot injector reads the player's own socket frames, shows the right tile and browses public quizzes.
+          **Amethyst v3.3.1** — one IPA, two sites: ANTON and Kahoot. The Kahoot injector reads the player's own socket frames, shows the right tile and browses public quizzes.
+
+          ### New in 3.3.1
+          - Kahoot panel bubble moved to the left edge and made draggable. The
+            bottom-right corner is where Kahoot keeps next/continue, so the
+            bubble no longer parks on top of it; the spot is remembered.
+          - Live tab says "frames arriving" as soon as messages flow, even when
+            the socket URL does not match the pattern.
 
           ### New in 3.3.0
           - Kahoot in the same IPA: the wrapper bundles both injectors, each
@@ -254,6 +261,7 @@ jobs:
 
           ### Web
           - Browser site: https://ropro15.github.io/anton-cheat/
+          - Kahoot site: https://ropro15.github.io/anton-cheat/kahoot/ — demo, quiz browser, install paths.
           - Browser version (no extension): https://ropro15.github.io/anton-cheat/browser.html — bookmarklet, Shortcuts, console paste.
           - Apple tutorial: https://ropro15.github.io/anton-cheat/apple.html — Shortcuts and bookmark walkthrough, plus the 1 KB probe.
           - Chrome / Edge extension: download `amethyst-extension.zip`, unzip, load the folder unpacked.
@@ -264,7 +272,7 @@ jobs:
 
           ### iOS
           - `AntonCheat-ios.ipa` is unsigned. Sideload with AltStore, Sideloadly or TrollStore.
-          - Five quick taps on the title bar toggles the AMETHYST panel; a single tap opens navigation.
+          - Single-tap the title bar for **Open anton / Open kahoot**, reload and home; five quick taps toggles the AMETHYST panel. The last site is remembered.
           - Stream proof hides the panel and native chrome on UIKit capture (Classroom, QuickTime, AirPlay, ReplayKit) and covers the app-switcher snapshot.
 
           If you only want the userscript, grab it below — no IPA needed.

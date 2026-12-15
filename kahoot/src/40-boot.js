@@ -32,6 +32,7 @@ function init() {
   if (savedTab === "quiz" || savedTab === "set" || savedTab === "live") state.tab = savedTab;
   if (!buildUi()) return;
   restorePosition();
+  restoreBubble();
   paintTabs();
   paintLive();
   paintQuiz();

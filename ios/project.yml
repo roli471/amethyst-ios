@@ -23,8 +23,8 @@ targets:
       path: AntonCheat/Info.plist
       properties:
         CFBundleDisplayName: amethyst
-        CFBundleShortVersionString: "3.3.0"
-        CFBundleVersion: "14"
+        CFBundleShortVersionString: "3.3.1"
+        CFBundleVersion: "15"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -37,8 +37,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: llc.olltaterfx.antoncheat
-        MARKETING_VERSION: "3.3.0"
-        CURRENT_PROJECT_VERSION: "14"
+        MARKETING_VERSION: "3.3.1"
+        CURRENT_PROJECT_VERSION: "15"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         CODE_SIGNING_ALLOWED: "NO"

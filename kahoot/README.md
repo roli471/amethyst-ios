@@ -76,6 +76,11 @@ web/               index, demo, quiz, styles
 - `web/demo.html` runs the real injector against a fake player: press
   **Simulate question**, then **Auto tap answer**.
 - The quiz API is public and CORS allows the Kahoot origins; the site fetches it
-  directly from the browser.
+  directly from the browser. From github.io (or any non-Kahoot origin) the
+  injector falls back to a reader that returns the same JSON with CORS enabled.
 - Frames that arrive without a `correct` flag fall back to the loaded quiz deck
   when the question text matches.
+- The floating bubble starts at the left edge and can be dragged; the spot is
+  remembered. A tap opens the panel.
+- Open the bookmarklet on the PIN / nickname screen, before joining, so the
+  socket hook is installed when the game connects.

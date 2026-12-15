@@ -50,7 +50,7 @@ function panelCss() {
     ".k-q{padding:8px 9px;border-radius:8px;background:rgba(255,255,255,.03);font-size:11px;line-height:1.4}",
     ".k-q b{display:block;color:#cfc6e4;font-weight:600;margin-bottom:2px}",
     ".k-q em{color:#5eead4;font-style:normal;font-weight:700}",
-    ".k-bubble{position:fixed;right:14px;bottom:14px;width:48px;height:48px;border-radius:50%;pointer-events:auto;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#a98bff,#5b3fb0 70%);color:#fff;font-size:19px;border:1px solid rgba(255,255,255,.25);box-shadow:0 10px 30px rgba(91,63,176,.5);cursor:pointer;user-select:none}",
+    ".k-bubble{position:fixed;left:var(--bx,10px);top:var(--by,44%);width:46px;height:46px;border-radius:50%;pointer-events:auto;touch-action:none;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#a98bff,#5b3fb0 70%);color:#fff;font-size:18px;border:1px solid rgba(255,255,255,.25);box-shadow:0 10px 30px rgba(91,63,176,.5);cursor:grab;user-select:none}",
     ".k-bubble[hidden]{display:none}",
     ".k-bubble.on{box-shadow:0 0 0 3px rgba(94,234,212,.4),0 10px 30px rgba(91,63,176,.5)}",
     ".k-foot{padding:6px 10px 8px;font-size:9px;color:#5a5470;text-align:center;letter-spacing:.06em}"
@@ -243,10 +243,6 @@ function buildUi() {
 function wireUi() {
   ui.closeBtn.addEventListener("click", closePanel);
   ui.minBtn.addEventListener("click", closePanel);
-  ui.bubble.addEventListener("click", function () {
-    if (state.panelOpen) closePanel();
-    else openPanel();
-  });
 
   Object.keys(ui.tabs).forEach(function (key) {
     ui.tabs[key].addEventListener("click", function () {
@@ -312,6 +308,71 @@ function wireUi() {
   });
 
   dragPanel();
+  dragBubble();
+}
+
+/* The bubble sits at the left edge by default — the bottom-right corner is
+   where Kahoot keeps next/continue. Dragging moves it somewhere harmless and
+   the spot is remembered; a tap without movement toggles the panel. */
+function dragBubble() {
+  var dragging = false;
+  var moved = false;
+  var startX = 0;
+  var startY = 0;
+  var originLeft = 0;
+  var originTop = 0;
+
+  ui.bubble.addEventListener("pointerdown", function (event) {
+    var rect = ui.bubble.getBoundingClientRect();
+    dragging = true;
+    moved = false;
+    startX = event.clientX;
+    startY = event.clientY;
+    originLeft = rect.left;
+    originTop = rect.top;
+    ui.bubble.style.cursor = "grabbing";
+    try {
+      ui.bubble.setPointerCapture(event.pointerId);
+    } catch (e) {}
+  });
+
+  ui.bubble.addEventListener("pointermove", function (event) {
+    if (!dragging) return;
+    var dx = event.clientX - startX;
+    var dy = event.clientY - startY;
+    if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+    ui.bubble.style.left = clamp(originLeft + dx, 4, window.innerWidth - 52) + "px";
+    ui.bubble.style.top = clamp(originTop + dy, 4, window.innerHeight - 52) + "px";
+  });
+
+  ui.bubble.addEventListener("pointerup", function () {
+    if (!dragging) return;
+    dragging = false;
+    ui.bubble.style.cursor = "grab";
+    if (moved) {
+      var rect = ui.bubble.getBoundingClientRect();
+      storeSet(BUBBLE_KEY, JSON.stringify({ left: rect.left, top: rect.top }));
+      return;
+    }
+    togglePanel();
+  });
+
+  ui.bubble.addEventListener("pointercancel", function () {
+    dragging = false;
+    ui.bubble.style.cursor = "grab";
+  });
+}
+
+function restoreBubble() {
+  var raw = storeGet(BUBBLE_KEY);
+  if (!raw) return;
+  try {
+    var pos = JSON.parse(raw);
+    if (typeof pos.left === "number" && typeof pos.top === "number") {
+      ui.bubble.style.left = clamp(pos.left, 4, window.innerWidth - 52) + "px";
+      ui.bubble.style.top = clamp(pos.top, 4, window.innerHeight - 52) + "px";
+    }
+  } catch (e) {}
 }
 
 function dragPanel() {
