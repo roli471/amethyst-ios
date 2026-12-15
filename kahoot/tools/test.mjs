@@ -30,6 +30,11 @@ function makeDom(html, url) {
     runScripts: "outside-only",
     virtualConsole: vc
   });
+  /* jsdom has no layout: give every element a box so the visibility gate and
+     the tile matcher behave like they do in a real browser */
+  dom.window.Element.prototype.getBoundingClientRect = function () {
+    return { x: 0, y: 0, top: 0, left: 0, right: 40, bottom: 24, width: 40, height: 24 };
+  };
   return dom;
 }
 

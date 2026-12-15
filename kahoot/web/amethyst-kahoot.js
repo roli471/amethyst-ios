@@ -239,14 +239,10 @@ function currentCorrect() {
   return state.lastChoices.filter(function (c) { return c.correct; });
 }
 
-var NO_LAYOUT = typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent || "");
-
 function visible(el) {
   if (!el || !el.getBoundingClientRect) return false;
-  if (!NO_LAYOUT) {
-    var rect = el.getBoundingClientRect();
-    if (rect.width < 6 || rect.height < 6) return false;
-  }
+  var rect = el.getBoundingClientRect();
+  if (rect.width < 6 || rect.height < 6) return false;
   var style = window.getComputedStyle ? window.getComputedStyle(el) : null;
   if (style && (style.visibility === "hidden" || style.display === "none")) return false;
   if (style && style.opacity !== "" && Number(style.opacity) < 0.05) return false;
