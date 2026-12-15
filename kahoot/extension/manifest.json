@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Amethyst Kahoot",
+  "short_name": "Amethyst",
+  "version": "0.1.0",
+  "description": "Live answer key and quiz browser for kahoot.it — reads the player socket, taps the correct tile, browses public quizzes.",
+  "homepage_url": "https://ropro15.github.io/anton-cheat/kahoot/",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [],
+  "host_permissions": [
+    "https://kahoot.it/*",
+    "https://play.kahoot.it/*",
+    "https://create.kahoot.it/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://kahoot.it/*",
+        "https://play.kahoot.it/*",
+        "https://create.kahoot.it/*"
+      ],
+      "js": ["amethyst-kahoot.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    }
+  ]
+}

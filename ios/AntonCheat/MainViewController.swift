@@ -32,9 +32,39 @@ final class MainViewController: UIViewController {
     private var titleTapTimes: [Date] = []
     private var titleMenuWork: DispatchWorkItem?
 
-    private static let homeURL = URL(string: "https://anton.app/")!
+    /// One wrapper, two sites. The injector is host-guarded, so the ANTON
+    /// script only mounts on anton.app and the Kahoot script only on
+    /// kahoot.it, whichever page the web view is on.
+    private enum Site: String {
+        case anton
+        case kahoot
+
+        var home: URL {
+            switch self {
+            case .anton: return URL(string: "https://anton.app/")!
+            case .kahoot: return URL(string: "https://kahoot.it/")!
+            }
+        }
+
+        var label: String { rawValue }
+
+        var hosts: [String] {
+            switch self {
+            case .anton: return ["anton.app"]
+            case .kahoot: return ["kahoot.it", "play.kahoot.it", "create.kahoot.it"]
+            }
+        }
+    }
+
+    private static let siteKey = "amethyst.site"
+    private var site: Site = .anton
 
     override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
+        if let saved = UserDefaults.standard.string(forKey: Self.siteKey),
+           let restored = Site(rawValue: saved) {
+            site = restored
+        }
+
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
@@ -42,9 +72,13 @@ final class MainViewController: UIViewController {
         configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         configuration.websiteDataStore = .default()
 
-        if let source = Self.loadInjection() {
+        for (resource, hosts) in [
+            ("AntonCheat", Site.anton.hosts),
+            ("AmethystKahoot", Site.kahoot.hosts)
+        ] {
+            guard let source = Self.loadInjection(resource) else { continue }
             let script = WKUserScript(
-                source: source,
+                source: Self.hostGuard(hosts: hosts, body: source),
                 injectionTime: .atDocumentStart,
                 forMainFrameOnly: true
             )
@@ -157,7 +191,7 @@ final class MainViewController: UIViewController {
         homeButton.addTarget(self, action: #selector(goHome), for: .touchUpInside)
         reloadButton.addTarget(self, action: #selector(reload), for: .touchUpInside)
 
-        titleButton.setTitle("anton", for: .normal)
+        titleButton.setTitle("\(site.label) ▾", for: .normal)
         titleButton.setTitleColor(.label, for: .normal)
         titleButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .heavy)
         titleButton.addTarget(self, action: #selector(titleTapped), for: .touchUpInside)
@@ -193,12 +227,30 @@ final class MainViewController: UIViewController {
         return scrim
     }
 
-    private static func loadInjection() -> String? {
-        if let url = Bundle.main.url(forResource: "AntonCheat", withExtension: "js"),
-           let source = try? String(contentsOf: url, encoding: .utf8) {
-            return source
+    private static func loadInjection(_ name: String) -> String? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "js"),
+              let source = try? String(contentsOf: url, encoding: .utf8) else {
+            return nil
         }
-        return nil
+        return source
+    }
+
+    /// Wrap an injector so it only runs on the hosts it was built for. Both
+    /// scripts are registered at document start; the page decides which one
+    /// mounts.
+    private static func hostGuard(hosts: [String], body: String) -> String {
+        let list = hosts.map { "\"\($0)\"" }.joined(separator: ", ")
+        return """
+        (function () {
+          var hosts = [\(list)];
+          var host = location.hostname;
+          var ok = hosts.some(function (entry) {
+            return host === entry || host.slice(-(entry.length + 1)) === "." + entry;
+          });
+          if (!ok) return;
+        \(body)
+        })();
+        """
     }
 
     // MARK: - System events
@@ -336,7 +388,14 @@ final class MainViewController: UIViewController {
     // MARK: - Navigation
 
     private func loadHome() {
-        webView.load(URLRequest(url: Self.homeURL))
+        webView.load(URLRequest(url: site.home))
+    }
+
+    private func switchSite(to next: Site) {
+        site = next
+        UserDefaults.standard.set(next.rawValue, forKey: Self.siteKey)
+        titleButton.setTitle("\(next.label) ▾", for: .normal)
+        loadHome()
     }
 
     @objc private func goBack() {
@@ -363,7 +422,8 @@ final class MainViewController: UIViewController {
 
         if titleTapTimes.count >= 5 {
             titleTapTimes.removeAll()
-            sendToJS("window.__amethyst && window.__amethyst.toggle()")
+            sendToJS("(window.__amethyst && window.__amethyst.toggle()); " +
+                     "(window.__amethystKahoot && window.__amethystKahoot.toggle());")
             haptic(style: "medium")
             return
         }
@@ -378,7 +438,11 @@ final class MainViewController: UIViewController {
     }
 
     @objc private func showMenu() {
-        let sheet = UIAlertController(title: "anton", message: nil, preferredStyle: .actionSheet)
+        let sheet = UIAlertController(title: site.label, message: nil, preferredStyle: .actionSheet)
+        let other: Site = site == .anton ? .kahoot : .anton
+        sheet.addAction(UIAlertAction(title: "Open \(other.label)", style: .default) { [weak self] _ in
+            self?.switchSite(to: other)
+        })
         sheet.addAction(UIAlertAction(title: "Reload", style: .default) { [weak self] _ in self?.reload() })
         sheet.addAction(UIAlertAction(title: "Home", style: .default) { [weak self] _ in self?.loadHome() })
         sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
@@ -460,16 +524,21 @@ extension MainViewController: WKNavigationDelegate {
     }
 
     private func injectIfNeeded() {
-        // The user script already ran at document start. This is a belt-and-braces
-        // re-injection for WebKit's back/forward cache restores; the injector is
-        // idempotent and returns early if it is already mounted.
-        guard let source = Self.loadInjection() else { return }
-        webView.evaluateJavaScript(source, completionHandler: nil)
+        // The user scripts already ran at document start. This is a belt-and-braces
+        // re-injection for WebKit's back/forward cache restores; both injectors are
+        // idempotent and return early if they are already mounted.
+        for (resource, hosts) in [
+            ("AntonCheat", Site.anton.hosts),
+            ("AmethystKahoot", Site.kahoot.hosts)
+        ] {
+            guard let source = Self.loadInjection(resource) else { continue }
+            webView.evaluateJavaScript(Self.hostGuard(hosts: hosts, body: source), completionHandler: nil)
+        }
     }
 
     private func showLoadError(_ error: Error) {
         let alert = UIAlertController(
-            title: "Could not load ANTON",
+            title: "Could not load the page",
             message: error.localizedDescription,
             preferredStyle: .alert
         )

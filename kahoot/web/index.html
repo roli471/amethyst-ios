@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Amethyst Kahoot — live answer key</title>
+<meta name="description" content="Amethyst Kahoot — a local panel for kahoot.it that reads the player socket, shows the correct tile and can tap it, plus a public quiz browser.">
+<meta name="theme-color" content="#07050c">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 4 27 12l-4 15H9L5 12 16 4Z' fill='none' stroke='%23b18cff' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="logo" href="index.html">
+      <span class="mark">✦</span>
+      <span>AMETHYST<em> //</em> <span class="sub">KAHOOT</span></span>
+    </a>
+    <nav class="nav">
+      <a href="index.html" class="active">Home</a>
+      <a href="demo.html">Demo</a>
+      <a href="quiz.html">Quiz</a>
+      <a href="#install">Install</a>
+      <a class="btn sm" href="https://kahoot.it/" target="_blank" rel="noopener">Open Kahoot</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <span class="eyebrow"><i></i> v0.1.0 · live answer key · no server</span>
+    <h1>Every question.<br><span class="accent">The right tile.</span></h1>
+    <p class="lead">
+      A panel for <b>kahoot.it</b> that reads the player's own socket frames — the ones
+      that already carry the choices and the correct flag — shows the answer, rings the
+      tile and can tap it for you. Plus a browser for any public quiz on
+      <code class="inline">create.kahoot.it</code>.
+    </p>
+    <div class="hero-actions">
+      <a class="btn primary" href="#install">Install it</a>
+      <a class="btn" href="demo.html">Try the demo</a>
+      <a class="btn ghost" href="quiz.html">Browse a quiz</a>
+    </div>
+    <div class="hero-stats">
+      <div><strong>0</strong><span>servers</span></div>
+      <div><strong>0</strong><span>proxies</span></div>
+      <div><strong>~55 KB</strong><span>one injector</span></div>
+      <div><strong>2 s</strong><span>to answer</span></div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <article class="card">
+      <span class="badge on">live</span>
+      <h3>Socket answer key</h3>
+      <p>The injector wraps <code class="inline">WebSocket</code> at document start and
+      reads every frame. The question and its <b>correct</b> choice appear in the panel
+      before the tiles finish rendering.</p>
+    </article>
+    <article class="card">
+      <span class="badge">quiz</span>
+      <h3>Quiz browser</h3>
+      <p>Paste a quiz link or search by title. The public REST API returns every
+      question with its answer, so you can study a deck or drive a game even when the
+      socket frame is thin.</p>
+    </article>
+    <article class="card">
+      <span class="badge">local</span>
+      <h3>Nothing leaves the tab</h3>
+      <p>No proxy, no certificate, no account. One content script or userscript, a
+      shadow-DOM panel, and the same answer logic in every build.</p>
+    </article>
+  </section>
+
+  <section id="install">
+    <div class="section-head">
+      <h2>Install</h2>
+      <p>pick the shape that matches your device</p>
+    </div>
+
+    <div class="grid">
+      <article class="card">
+        <span class="badge on">easiest · iphone / ipad</span>
+        <h3>Userscripts app</h3>
+        <p>Free App Store app, one file, loads on every kahoot.it page.</p>
+        <ol class="steps">
+          <li>Install <b>Userscripts</b> from the App Store.</li>
+          <li>Set its folder: On My iPhone → <b>Userscripts</b>.</li>
+          <li>Download <b>amethyst-kahoot-userscripts.zip</b>, unzip in Files, move the <b>.js</b> into that folder.</li>
+          <li>Settings → Apps → Safari → Extensions → Userscripts → on → All Websites → Allow.</li>
+          <li>Open <b>kahoot.it</b>. The gem appears by itself.</li>
+        </ol>
+      </article>
+
+      <article class="card">
+        <span class="badge">desktop</span>
+        <h3>Chrome / Edge extension</h3>
+        <p>Automatic on every page, no per-load tap.</p>
+        <ol class="steps">
+          <li>Download <b>amethyst-kahoot-extension.zip</b> and unzip it.</li>
+          <li>Open <code class="inline">chrome://extensions</code> → developer mode.</li>
+          <li><b>Load unpacked</b> → pick the folder with <code class="inline">manifest.json</code>.</li>
+          <li>Open <b>kahoot.it</b>; reload once if it was already open.</li>
+        </ol>
+        <div class="row" style="margin-top:12px">
+          <a class="btn sm primary" href="dist/amethyst-kahoot-extension.zip" download>Download extension zip</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <span class="badge">no install</span>
+        <h3>Bookmarklet</h3>
+        <p>One bookmark, tap it on the game tab.</p>
+        <ol class="steps">
+          <li>Copy the bookmarklet below.</li>
+          <li>Bookmark <b>kahoot.it</b>, then edit the bookmark.</li>
+          <li>Replace the address with the bookmarklet.</li>
+          <li>On a game tab, open the bookmark from the address bar.</li>
+        </ol>
+        <div class="row" style="margin-top:12px">
+          <button class="btn sm primary" id="copy-bm">Copy bookmarklet</button>
+          <a class="btn sm" href="dist/kahoot-bookmarklet.txt" download>Download .txt</a>
+        </div>
+      </article>
+    </div>
+
+    <div class="callout">
+      <h3>Shortcuts (no extension at all)</h3>
+      <p>
+        Add <b>Run JavaScript on Webpage</b>, paste
+        <a href="dist/amethyst-kahoot.user.js" style="color:var(--accent)">amethyst-kahoot.user.js</a>,
+        set the shortcut's <b>Receive</b> to <b>Web Pages</b> only, then run it from
+        <b>Share</b> on the kahoot.it tab. Add <b>Show Result</b> and it prints
+        <code class="inline">amethyst-kahoot 0.1.0 ready</code>. Probe:
+        <a href="dist/kahoot-probe.js" style="color:var(--accent)">kahoot-probe.js</a> (1 KB).
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>How the live key works</h2>
+      <p>the same trick the app builds use</p>
+    </div>
+    <article class="card">
+      <p>
+        The player opens a CometD socket to <code class="inline">kahoot.it/cometd/&lt;pin&gt;/&lt;session&gt;</code>.
+        Question frames carry <code class="inline">choices[]</code> with <code class="inline">correct: true</code>
+        on the right one. Amethyst wraps the constructor before the app's bundle runs, mirrors
+        every message into the panel, matches the correct text against the rendered tiles and
+        clicks the matching element — or just rings it, if you prefer to tap.
+      </p>
+    </article>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Files</h2>
+      <p>same source, four shapes</p>
+    </div>
+    <article class="card">
+      <p class="mono" style="line-height:1.9">
+        web/amethyst-kahoot.js &nbsp;# page build<br>
+        extension/ &nbsp;# Chrome / Edge unpacked<br>
+        dist/amethyst-kahoot.user.js &nbsp;# userscript<br>
+        dist/amethyst-kahoot-userscripts.zip &nbsp;# iOS folder<br>
+        dist/amethyst-kahoot-extension.zip &nbsp;# unpacked zip<br>
+        dist/kahoot-bookmarklet.txt &nbsp;# bookmarklet<br>
+        dist/kahoot-probe.js &nbsp;# shortcuts probe
+      </p>
+    </article>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    Amethyst Kahoot · local only · <a href="https://github.com/Ropro15/anton-cheat">source</a> ·
+    built with the Amethyst pipeline
+  </div>
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var bm = "";
+  function toast(text) {
+    var el = document.getElementById("toast");
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove("show"); }, 1800);
+  }
+  fetch("dist/kahoot-bookmarklet.txt", { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error("missing")); })
+    .then(function (code) { bm = code.trim(); })
+    .catch(function () {});
+  document.getElementById("copy-bm").onclick = function () {
+    if (!bm) { toast("bookmarklet still loading"); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(bm).then(
+        function () { toast("bookmarklet copied · " + Math.round(bm.length / 1024) + " KB"); },
+        function () { toast("copy blocked — long-press the download"); }
+      );
+    } else {
+      toast("copy not available here");
+    }
+  };
+})();
+</script>
+</body>
+</html>

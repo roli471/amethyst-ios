@@ -33,6 +33,10 @@ jobs:
           npm install --no-audit --no-fund
           node tools/build.mjs
 
+      - name: build kahoot injector
+        working-directory: kahoot
+        run: node tools/build.mjs
+
       - name: xcode
         run: |
           xcodebuild -version
@@ -133,6 +137,24 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
+          **Amethyst v3.3.0** — one IPA, two sites: ANTON and Kahoot. The Kahoot injector reads the player's own socket frames, shows the right tile and browses public quizzes.
+
+          ### New in 3.3.0
+          - Kahoot in the same IPA: the wrapper bundles both injectors, each
+            host-guarded, and remembers the last site. Single-tap the title bar
+            and pick **Open kahoot**; five quick taps still toggles the panel.
+          - Kahoot injector 0.1.0: wraps `WebSocket` at document start, reads the
+            question frames (they carry the choices and the correct flag),
+            matches the correct text against the rendered tiles and can tap it.
+            A Quiz tab reads the public `create.kahoot.it` REST API for any
+            UUID, share link or title.
+          - Kahoot site: https://ropro15.github.io/anton-cheat/kahoot/ — install
+            steps for Userscripts, Chrome/Edge, bookmarklet and Shortcuts, a
+            demo with a fake player and a quiz browser.
+          - Kahoot downloads: `amethyst-kahoot.user.js`,
+            `amethyst-kahoot-userscripts.zip`, `amethyst-kahoot-extension.zip`,
+            `kahoot-bookmarklet.txt`, `kahoot-probe.js`.
+
           **Amethyst v3.2.5** — Shortcuts fixes: the injector reports ready, retries its own mount, and ships a probe. Plus the Apple tutorial, the no-extension browser version and the Safari extension.
 
           ### Fixes in 3.2.5
@@ -263,8 +285,13 @@ jobs:
             dist/amethyst-safari.zip \
             dist/AmethystSafari-mac.app.zip \
             dist/AmethystSafari-ios.ipa \
+            kahoot/dist/amethyst-kahoot.user.js \
+            kahoot/dist/amethyst-kahoot-userscripts.zip \
+            kahoot/dist/amethyst-kahoot-extension.zip \
+            kahoot/dist/kahoot-bookmarklet.txt \
+            kahoot/dist/kahoot-probe.js \
             --repo "${{ github.repository }}" \
-            --title "Amethyst $TAG for ANTON" \
+            --title "Amethyst $TAG for ANTON + Kahoot" \
             --notes-file RELEASE_NOTES.md \
             --latest \
             || gh release upload "$TAG" \
@@ -276,5 +303,10 @@ jobs:
                  dist/amethyst-safari.zip \
                  dist/AmethystSafari-mac.app.zip \
                  dist/AmethystSafari-ios.ipa \
+                 kahoot/dist/amethyst-kahoot.user.js \
+                 kahoot/dist/amethyst-kahoot-userscripts.zip \
+                 kahoot/dist/amethyst-kahoot-extension.zip \
+                 kahoot/dist/kahoot-bookmarklet.txt \
+                 kahoot/dist/kahoot-probe.js \
                  --repo "${{ github.repository }}" --clobber
 

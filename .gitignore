@@ -10,3 +10,5 @@ dist/*
 !dist/.gitkeep
 
 node_modules/
+kahoot/dist/
+kahoot/web/dist/

@@ -15,6 +15,19 @@ default.
 
 ---
 
+## Kahoot
+
+The same IPA also opens **kahoot.it**. The wrapper bundles two host-guarded
+injectors; single-tap the title bar and pick **Open kahoot**. The Kahoot panel
+reads the player's own socket frames (question + correct flag), rings the right
+tile and can tap it, and its Quiz tab browses any public quiz on
+create.kahoot.it.
+
+- Web: https://ropro15.github.io/anton-cheat/kahoot/
+- Source: `kahoot/` — `cd kahoot && npm install && node tools/build.mjs && node tools/test.mjs`
+- Downloads: `amethyst-kahoot.user.js`, `amethyst-kahoot-userscripts.zip`,
+  `amethyst-kahoot-extension.zip`, `kahoot-bookmarklet.txt`, `kahoot-probe.js`.
+
 ## What's new in v3.2.5
 
 - **iPhone/iPad, no IPA:** the Apple guide now leads with the free

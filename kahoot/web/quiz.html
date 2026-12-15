@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quiz browser — Amethyst Kahoot</title>
+<meta name="theme-color" content="#07050c">
+<link rel="stylesheet" href="style.css">
+<style>
+  .quiz-main { max-width: 880px; margin: 0 auto; padding: 0 20px 70px; }
+  .q .choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .q .choice { font-size: 11.5px; padding: 4px 9px; border-radius: 7px; border: 1px solid var(--line); color: var(--sub); }
+  .q .choice.on { color: #07110f; background: var(--accent2); border-color: var(--accent2); font-weight: 700; }
+  .head-card { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .head-card h2 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+  .head-card .meta { font: 10.5px var(--mono); color: var(--sub); letter-spacing: .06em; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="logo" href="index.html">
+      <span class="mark">✦</span>
+      <span>AMETHYST<em> //</em> <span class="sub">KAHOOT</span></span>
+    </a>
+    <nav class="nav">
+      <a href="index.html">Home</a>
+      <a href="demo.html">Demo</a>
+      <a href="quiz.html" class="active">Quiz</a>
+      <a href="index.html#install">Install</a>
+      <a class="btn sm" href="https://kahoot.it/" target="_blank" rel="noopener">Open Kahoot</a>
+    </nav>
+  </div>
+</header>
+
+<main class="quiz-main">
+  <section class="hero" style="padding:40px 0 10px">
+    <span class="eyebrow"><i></i> public api · no login</span>
+    <h1 style="font-size:clamp(26px,4vw,42px)">Any quiz. <span class="accent">Every answer.</span></h1>
+    <p class="lead">Paste a <b>create.kahoot.it</b> link or a UUID, or search by title.
+    The public REST API returns the questions with the correct choices already flagged.</p>
+  </section>
+
+  <div class="row" style="margin-bottom:10px">
+    <input class="input" id="query" placeholder="https://create.kahoot.it/share/… or quiz uuid or title" autocomplete="off" spellcheck="false">
+    <button class="btn primary" id="load">Load</button>
+    <button class="btn" id="search">Search</button>
+  </div>
+  <div class="status" id="status">paste a link or type a title</div>
+
+  <div id="results" class="list"></div>
+  <div id="quiz"></div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">Data from the public create.kahoot.it REST API · fetched by your browser, nothing stored</div>
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var API = "https://create.kahoot.it/rest/kahoots";
+  var query = document.getElementById("query");
+  var status = document.getElementById("status");
+  var results = document.getElementById("results");
+  var quizBox = document.getElementById("quiz");
+
+  function uuidFrom(text) {
+    var value = String(text || "").trim();
+    var direct = value.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+    if (direct) return direct[0];
+    var id = value.match(/[?&](?:quizId|kahootId|id)=([0-9a-f-]{16,})/i);
+    return id ? id[1] : "";
+  }
+
+  /* The API only sends CORS headers for the Kahoot origins, so github.io has
+     to borrow a reader. Direct first, then the reader, then a mirror. */
+  var READER = "https://r.jina.ai/";
+  var MIRROR = "https://api.allorigins.win/raw?url=";
+
+  function parseBody(text) {
+    var trimmed = String(text == null ? "" : text).trim();
+    try {
+      return JSON.parse(trimmed);
+    } catch (e) {}
+    var marker = trimmed.indexOf("Markdown Content:");
+    if (marker !== -1) {
+      return JSON.parse(trimmed.slice(marker + "Markdown Content:".length).trim());
+    }
+    throw new Error("unexpected response");
+  }
+
+  function fetchJson(url) {
+    return fetch(url, { headers: { accept: "application/json, text/plain, */*" } }).then(function (r) {
+      if (!r.ok) {
+        var err = new Error("HTTP " + r.status);
+        err.status = r.status;
+        throw err;
+      }
+      return r.text().then(parseBody);
+    });
+  }
+
+  function apiGet(url) {
+    apiGet.route = "";
+    return fetchJson(url).catch(function (err) {
+      if (err && err.status && err.status < 500) throw err;
+      return fetchJson(READER + url).then(function (data) {
+        apiGet.route = "reader";
+        return data;
+      }).catch(function () {
+        return fetchJson(MIRROR + encodeURIComponent(url)).then(function (data) {
+          apiGet.route = "mirror";
+          return data;
+        });
+      });
+    });
+  }
+
+  function escapeHtml(text) {
+    return String(text == null ? "" : text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function renderQuiz(raw) {
+    var questions = Array.isArray(raw.questions) ? raw.questions : [];
+    var html = '<div class="card head-card" style="margin:18px 0 12px">' +
+      '<div style="flex:1"><h2>' + escapeHtml(raw.title || "untitled") + '</h2>' +
+      '<div class="meta">' + questions.length + ' questions · ' + escapeHtml(raw.uuid || "") +
+      (raw.creator && raw.creator.username ? " · " + escapeHtml(raw.creator.username) : "") +
+      '</div></div>' +
+      '<a class="btn sm" target="_blank" rel="noopener" href="https://create.kahoot.it/details/' + encodeURIComponent(raw.uuid || "") + '">Open on Kahoot</a>' +
+      '</div>';
+    for (var i = 0; i < questions.length; i++) {
+      var q = questions[i] || {};
+      var choices = Array.isArray(q.choices) ? q.choices : [];
+      var chips = "";
+      for (var c = 0; c < choices.length; c++) {
+        var choice = choices[c] || {};
+        chips += '<span class="choice' + (choice.correct ? " on" : "") + '">' +
+          escapeHtml(choice.answer != null ? choice.answer : choice.text) + '</span>';
+      }
+      html += '<div class="q"><b>' + (i + 1) + ". " + escapeHtml(q.question || "") + '</b>' +
+        '<div class="choices">' + chips + '</div>' +
+        '<div class="meta">' + escapeHtml(q.type || "quiz") +
+        (q.time ? " · " + (q.time > 1000 ? Math.round(q.time / 1000) : q.time) + "s" : "") + '</div></div>';
+    }
+    quizBox.innerHTML = html;
+  }
+
+  function load(uuid) {
+    status.textContent = "loading " + uuid + " …";
+    quizBox.innerHTML = "";
+    apiGet(API + "/" + encodeURIComponent(uuid))
+      .then(function (raw) {
+        status.textContent = "loaded · " + ((raw.questions || []).length) + " questions" +
+          (apiGet.route ? " · via " + apiGet.route : "");
+        renderQuiz(raw);
+        var url = new URL(location.href);
+        url.searchParams.set("id", uuid);
+        history.replaceState(null, "", url);
+      })
+      .catch(function (err) {
+        status.textContent = "could not load that quiz — " + err.message;
+      });
+  }
+
+  function search(text) {
+    status.textContent = "searching …";
+    results.innerHTML = "";
+    quizBox.innerHTML = "";
+    apiGet(API + "?query=" + encodeURIComponent(text) + "&limit=20")
+      .then(function (raw) {
+        var cards = (raw.entities || []).map(function (e) { return e && e.card; }).filter(Boolean);
+        status.textContent = (cards.length ? cards.length + " results" : "no results") +
+          (apiGet.route ? " · via " + apiGet.route : "");
+        cards.forEach(function (card) {
+          var item = document.createElement("div");
+          item.className = "item";
+          item.innerHTML = "<b>" + escapeHtml(card.title || "untitled") + "</b><span>" +
+            (card.numberOfQuestions || "?") + " questions · " + escapeHtml(card.uuid || "") + "</span>";
+          item.addEventListener("click", function () {
+            query.value = card.uuid || "";
+            load(card.uuid);
+          });
+          results.appendChild(item);
+        });
+      })
+      .catch(function (err) { status.textContent = "search failed — " + err.message; });
+  }
+
+  document.getElementById("load").addEventListener("click", function () {
+    var uuid = uuidFrom(query.value);
+    if (!uuid) {
+      status.textContent = "that is not a quiz link or uuid — try Search for a title";
+      return;
+    }
+    load(uuid);
+  });
+
+  document.getElementById("search").addEventListener("click", function () {
+    var text = query.value.trim();
+    if (!text) return;
+    var uuid = uuidFrom(text);
+    if (uuid) { load(uuid); return; }
+    search(text);
+  });
+
+  query.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") document.getElementById("search").click();
+  });
+
+  var preset = new URL(location.href).searchParams.get("id");
+  if (preset) {
+    query.value = preset;
+    load(preset);
+  }
+})();
+</script>
+</body>
+</html>

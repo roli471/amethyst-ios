@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Demo — Amethyst Kahoot</title>
+<meta name="theme-color" content="#07050c">
+<link rel="stylesheet" href="style.css">
+<style>
+  .demo { display: grid; grid-template-columns: 1fr 340px; gap: 16px; margin: 20px 0 50px; }
+  .stage { border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(180deg, #1a1230, #0d0917); padding: 22px; min-height: 420px; display: flex; flex-direction: column; }
+  .stage .pin { font: 700 10px var(--mono); letter-spacing: .14em; color: var(--accent2); text-transform: uppercase; }
+  .stage h2 { font-size: clamp(20px, 3vw, 30px); margin: 14px 0 20px; letter-spacing: -.02em; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .tile {
+    display: flex; align-items: center; gap: 12px; padding: 18px; border-radius: 14px;
+    font-size: 16px; font-weight: 700; color: #fff; border: 0; cursor: pointer; text-align: left;
+  }
+  .tile .glyph { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; background: rgba(0,0,0,.22); font-size: 15px; }
+  .tile.red { background: #b8324b; }
+  .tile.blue { background: #2f6fd0; }
+  .tile.yellow { background: #c9931f; }
+  .tile.green { background: #2f9e63; }
+  .tile:hover { filter: brightness(1.12); }
+  .tile:disabled { opacity: .55; }
+  .side { display: flex; flex-direction: column; gap: 12px; }
+  .side .card { padding: 16px; }
+  .side h3 { font-size: 13px; }
+  .log { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .log div { font-size: 11px; color: var(--sub); border-left: 2px solid rgba(177,140,255,.4); padding-left: 8px; }
+  .log b { color: var(--accent2); }
+  @media (max-width: 900px) { .demo { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="logo" href="index.html">
+      <span class="mark">✦</span>
+      <span>AMETHYST<em> //</em> <span class="sub">KAHOOT</span></span>
+    </a>
+    <nav class="nav">
+      <a href="index.html">Home</a>
+      <a href="demo.html" class="active">Demo</a>
+      <a href="quiz.html">Quiz</a>
+      <a href="index.html#install">Install</a>
+      <a class="btn sm" href="https://kahoot.it/" target="_blank" rel="noopener">Open Kahoot</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero" style="padding:40px 0 8px">
+    <span class="eyebrow"><i></i> demo · fake player · real injector</span>
+    <h1 style="font-size:clamp(26px,4vw,42px)">Watch the <span class="accent">socket frame</span> land.</h1>
+    <p class="lead">This page runs the real injector. The button below pushes a question frame
+    exactly like the one the player receives — question, choices, correct flag. The panel
+    parses it, rings the right tile and can tap it.</p>
+  </section>
+
+  <div class="demo">
+    <section class="stage">
+      <span class="pin" id="pin">Game PIN · 0000000</span>
+      <h2 id="question">Press “Simulate question” to start</h2>
+      <div class="tiles" id="tiles">
+        <button class="tile red" data-index="0" disabled><span class="glyph">▲</span><span class="text" data-functional-selector="question-choice-text-0">—</span></button>
+        <button class="tile blue" data-index="1" disabled><span class="glyph">◆</span><span class="text" data-functional-selector="question-choice-text-1">—</span></button>
+        <button class="tile yellow" data-index="2" disabled><span class="glyph">●</span><span class="text" data-functional-selector="question-choice-text-2">—</span></button>
+        <button class="tile green" data-index="3" disabled><span class="glyph">■</span><span class="text" data-functional-selector="question-choice-text-3">—</span></button>
+      </div>
+      <div class="row" style="margin-top:20px">
+        <button class="btn primary" id="next">Simulate question</button>
+        <button class="btn" id="auto">Auto tap answer</button>
+        <button class="btn ghost" id="open">Open panel</button>
+      </div>
+      <div class="status" id="status">waiting for a frame</div>
+    </section>
+
+    <aside class="side">
+      <article class="card">
+        <h3>What just happened</h3>
+        <p>The demo calls <code class="inline">__amethystKahoot.ingest(json)</code> with a real
+        player frame shape. On kahoot.it the injector gets the same JSON from the wrapped
+        <code class="inline">WebSocket</code> automatically.</p>
+        <div class="log" id="log"></div>
+      </article>
+      <article class="card">
+        <h3>Try it for real</h3>
+        <p style="margin-bottom:10px">Same injector, on the live game.</p>
+        <a class="btn sm primary" href="index.html#install" style="width:100%;justify-content:center">Install</a>
+      </article>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">Amethyst Kahoot · demo uses a fake player, no network</div>
+</footer>
+
+<script src="amethyst-kahoot.js"></script>
+<script>
+(function () {
+  var QUESTIONS = [
+    { question: "What is 2 + 2?", choices: ["3", "4", "5", "6"], correct: 1 },
+    { question: "Which planet is the Red Planet?", choices: ["Venus", "Mars", "Jupiter", "Mercury"], correct: 1 },
+    { question: "What is 15% of 200?", choices: ["15", "20", "30", "45"], correct: 2 },
+    { question: "Who wrote Romeo and Juliet?", choices: ["Dickens", "Shakespeare", "Austen", "Homer"], correct: 1 },
+    { question: "What is the capital of Japan?", choices: ["Osaka", "Kyoto", "Tokyo", "Seoul"], correct: 2 }
+  ];
+  var index = -1;
+  var tiles = Array.prototype.slice.call(document.querySelectorAll(".tile"));
+  var status = document.getElementById("status");
+  var log = document.getElementById("log");
+
+  function line(html) {
+    var div = document.createElement("div");
+    div.innerHTML = html;
+    log.insertBefore(div, log.firstChild);
+    while (log.children.length > 6) log.removeChild(log.lastChild);
+  }
+
+  function api() {
+    return window.__amethystKahoot;
+  }
+
+  function push() {
+    index = (index + 1) % QUESTIONS.length;
+    var item = QUESTIONS[index];
+    var pin = String(1000000 + Math.floor(Math.random() * 8999999));
+    document.getElementById("pin").textContent = "Game PIN · " + pin;
+    document.getElementById("question").textContent = item.question;
+    for (var i = 0; i < tiles.length; i++) {
+      tiles[i].disabled = false;
+      tiles[i].querySelector(".text").textContent = item.choices[i] || "—";
+      tiles[i].style.outline = "none";
+    }
+    var frame = {
+      channel: "/service/player",
+      data: {
+        id: 45,
+        content: {
+          question: item.question,
+          choices: item.choices.map(function (text, i) {
+            return { answer: text, correct: i === item.correct };
+          })
+        }
+      }
+    };
+    status.textContent = "frame received · " + item.choices.length + " choices";
+    line("<b>" + item.choices[item.correct] + "</b> — " + item.question);
+    if (api()) api().ingest(JSON.stringify(frame));
+  }
+
+  document.getElementById("next").addEventListener("click", push);
+  document.getElementById("auto").addEventListener("click", function () {
+    var current = api() && api().current();
+    if (!current || !current.answer) { status.textContent = "simulate a question first"; return; }
+    var ok = api().click(current.answer);
+    status.textContent = ok ? "tapped · " + current.answer : "tile not found";
+    line("tapped <b>" + current.answer + "</b>");
+  });
+  document.getElementById("open").addEventListener("click", function () {
+    if (api()) api().open();
+  });
+  tiles.forEach(function (tile) {
+    tile.addEventListener("click", function () {
+      if (tile.disabled) return;
+      var current = api() && api().current();
+      var text = tile.querySelector(".text").textContent;
+      var correct = current && current.answer === text;
+      tile.style.outline = correct ? "3px solid #5eead4" : "3px solid #ff6b81";
+      status.textContent = correct ? "correct · " + text : "wrong · " + text;
+      line((correct ? "correct" : "wrong") + " tap: " + text);
+      tile.disabled = true;
+    });
+  });
+  if (api()) api().open();
+})();
+</script>
+</body>
+</html>
