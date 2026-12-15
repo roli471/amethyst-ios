@@ -13,8 +13,8 @@
  * Source is split under src/ and stitched by tools/build.mjs.
  */
 
-var VERSION = "0.3.0";
-var BUILD_TAG = "amethyst-kahoot.0.3.0";
+var VERSION = "0.4.0";
+var BUILD_TAG = "amethyst-kahoot.0.4.0";
 
 if (window.__amethystKahootLoaded) {
   if (document.getElementById("amethyst-kahoot-host")) return;
@@ -34,6 +34,7 @@ var QUIZ_API = "https://create.kahoot.it/rest/kahoots";
 var state = {
   settings: {
     auto: true,
+    autoDeck: true,
     delay: 400,
     highlight: true,
     bubble: true,
@@ -65,6 +66,8 @@ var state = {
   questionAt: 0,
   answerSource: "",
   storeFound: false,
+  deckUuid: "",
+  lastFrame: null,
   history: [],
   /* quiz */
   quiz: null,

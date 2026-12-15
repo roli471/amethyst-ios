@@ -23,8 +23,10 @@ targets:
       path: AntonCheat/Info.plist
       properties:
         CFBundleDisplayName: amethyst
-        CFBundleShortVersionString: "3.3.3"
-        CFBundleVersion: "17"
+        CFBundleShortVersionString: "3.3.4"
+        CFBundleVersion: "18"
+        AMETHYST_SITES: "anton,kahoot"
+        AMETHYST_DEFAULT_SITE: anton
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -37,8 +39,49 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: llc.olltaterfx.antoncheat
-        MARKETING_VERSION: "3.3.3"
-        CURRENT_PROJECT_VERSION: "17"
+        MARKETING_VERSION: "3.3.4"
+        CURRENT_PROJECT_VERSION: "18"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        ENABLE_BITCODE: "NO"
+        SUPPORTS_MACCATALYST: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  Kahoot:
+    type: application
+    platform: iOS
+    sources:
+      - path: AntonCheat
+        excludes:
+          - Info.plist
+          - AntonCheat.js
+          - AmethystKahoot.js
+          - AppDelegate.swift
+      - path: AntonCheat/AmethystKahoot.js
+        buildPhase: resources
+      - path: Kahoot/KahootAppDelegate.swift
+    info:
+      path: Kahoot/Info.plist
+      properties:
+        CFBundleDisplayName: Kahoot
+        CFBundleShortVersionString: "3.3.4"
+        CFBundleVersion: "18"
+        AMETHYST_SITES: "kahoot"
+        AMETHYST_DEFAULT_SITE: kahoot
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: llc.olltaterfx.kahootcheat
+        MARKETING_VERSION: "3.3.4"
+        CURRENT_PROJECT_VERSION: "18"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         CODE_SIGNING_ALLOWED: "NO"
@@ -52,6 +95,15 @@ schemes:
     build:
       targets:
         AntonCheat: all
+    run:
+      config: Release
+    archive:
+      config: Release
+
+  Kahoot:
+    build:
+      targets:
+        Kahoot: all
     run:
       config: Release
     archive:

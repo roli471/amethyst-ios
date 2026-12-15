@@ -56,13 +56,54 @@ final class MainViewController: UIViewController {
         }
     }
 
+    /// resource name → hosts for the sites this build carries
+    static func injectors(in sites: [Site]) -> [(String, [String])] {
+        sites.map { site in
+            switch site {
+            case .anton: return ("AntonCheat", Site.anton.hosts)
+            case .kahoot: return ("AmethystKahoot", Site.kahoot.hosts)
+            }
+        }
+    }
+
     private static let siteKey = "amethyst.site"
+
+    /// The build decides which sites it carries: the unified Amethyst IPA has
+    /// both, the Kahoot IPA only Kahoot. Values come from Info.plist so the two
+    /// targets share one view controller.
+    struct AppConfig {
+        let sites: [Site]
+        let defaultSite: Site
+        let name: String
+
+        static func fromBundle() -> AppConfig {
+            let raw = (Bundle.main.object(forInfoDictionaryKey: "AMETHYST_SITES") as? String) ?? "anton,kahoot"
+            let parsed = raw
+                .split(separator: ",")
+                .compactMap { Site(rawValue: String($0).trimmingCharacters(in: .whitespaces)) }
+            let sites = parsed.isEmpty ? [.anton, .kahoot] : parsed
+            let fallback = sites[0]
+            let wanted = (Bundle.main.object(forInfoDictionaryKey: "AMETHYST_DEFAULT_SITE") as? String)
+                .flatMap { Site(rawValue: $0) } ?? fallback
+            let def = sites.contains(wanted) ? wanted : fallback
+            let name = (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+                ?? (def == .kahoot ? "Kahoot" : "amethyst")
+            return AppConfig(sites: sites, defaultSite: def, name: name)
+        }
+    }
+
+    private let config: AppConfig
     private var site: Site = .anton
 
     override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
-        if let saved = UserDefaults.standard.string(forKey: Self.siteKey),
-           let restored = Site(rawValue: saved) {
+        config = AppConfig.fromBundle()
+        if config.sites.count > 1,
+           let saved = UserDefaults.standard.string(forKey: Self.siteKey),
+           let restored = Site(rawValue: saved),
+           config.sites.contains(restored) {
             site = restored
+        } else {
+            site = config.defaultSite
         }
 
         let configuration = WKWebViewConfiguration()
@@ -72,10 +113,7 @@ final class MainViewController: UIViewController {
         configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         configuration.websiteDataStore = .default()
 
-        for (resource, hosts) in [
-            ("AntonCheat", Site.anton.hosts),
-            ("AmethystKahoot", Site.kahoot.hosts)
-        ] {
+        for (resource, hosts) in Self.injectors(in: config.sites) {
             guard let source = Self.loadInjection(resource) else { continue }
             let script = WKUserScript(
                 source: Self.hostGuard(hosts: hosts, body: source),
@@ -191,7 +229,7 @@ final class MainViewController: UIViewController {
         homeButton.addTarget(self, action: #selector(goHome), for: .touchUpInside)
         reloadButton.addTarget(self, action: #selector(reload), for: .touchUpInside)
 
-        titleButton.setTitle("\(site.label) ▾", for: .normal)
+        titleButton.setTitle(titleText, for: .normal)
         titleButton.setTitleColor(.label, for: .normal)
         titleButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .heavy)
         titleButton.addTarget(self, action: #selector(titleTapped), for: .touchUpInside)
@@ -391,10 +429,15 @@ final class MainViewController: UIViewController {
         webView.load(URLRequest(url: site.home))
     }
 
+    private var titleText: String {
+        config.sites.count > 1 ? "\(site.label) ▾" : config.name
+    }
+
     private func switchSite(to next: Site) {
+        guard config.sites.contains(next) else { return }
         site = next
         UserDefaults.standard.set(next.rawValue, forKey: Self.siteKey)
-        titleButton.setTitle("\(next.label) ▾", for: .normal)
+        titleButton.setTitle(titleText, for: .normal)
         loadHome()
     }
 
@@ -438,11 +481,13 @@ final class MainViewController: UIViewController {
     }
 
     @objc private func showMenu() {
-        let sheet = UIAlertController(title: site.label, message: nil, preferredStyle: .actionSheet)
-        let other: Site = site == .anton ? .kahoot : .anton
-        sheet.addAction(UIAlertAction(title: "Open \(other.label)", style: .default) { [weak self] _ in
-            self?.switchSite(to: other)
-        })
+        let sheet = UIAlertController(title: config.name, message: nil, preferredStyle: .actionSheet)
+        if config.sites.count > 1 {
+            let other: Site = site == .anton ? .kahoot : .anton
+            sheet.addAction(UIAlertAction(title: "Open \(other.label)", style: .default) { [weak self] _ in
+                self?.switchSite(to: other)
+            })
+        }
         sheet.addAction(UIAlertAction(title: "Reload", style: .default) { [weak self] _ in self?.reload() })
         sheet.addAction(UIAlertAction(title: "Home", style: .default) { [weak self] _ in self?.loadHome() })
         sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
@@ -527,10 +572,7 @@ extension MainViewController: WKNavigationDelegate {
         // The user scripts already ran at document start. This is a belt-and-braces
         // re-injection for WebKit's back/forward cache restores; both injectors are
         // idempotent and return early if they are already mounted.
-        for (resource, hosts) in [
-            ("AntonCheat", Site.anton.hosts),
-            ("AmethystKahoot", Site.kahoot.hosts)
-        ] {
+        for (resource, hosts) in Self.injectors(in: config.sites) {
             guard let source = Self.loadInjection(resource) else { continue }
             webView.evaluateJavaScript(Self.hostGuard(hosts: hosts, body: source), completionHandler: nil)
         }

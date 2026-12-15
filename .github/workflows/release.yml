@@ -52,32 +52,40 @@ jobs:
       - name: archive
         working-directory: ios
         run: |
-          xcodebuild \
-            -project AntonCheat.xcodeproj \
-            -scheme AntonCheat \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -archivePath build/AntonCheat.xcarchive \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            ENABLE_BITCODE=NO \
-            archive
+          for SCHEME in AntonCheat Kahoot; do
+            xcodebuild \
+              -project AntonCheat.xcodeproj \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              -destination 'generic/platform=iOS' \
+              -archivePath "build/$SCHEME.xcarchive" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              ENABLE_BITCODE=NO \
+              archive
+          done
 
       - name: package ipa
         working-directory: ios
         run: |
-          rm -rf Payload AntonCheat.ipa
-          mkdir -p Payload
-          cp -R build/AntonCheat.xcarchive/Products/Applications/AntonCheat.app Payload/
-          # Strip the archive's code signature so the IPA is genuinely unsigned.
-          rm -rf Payload/AntonCheat.app/_CodeSignature
-          find Payload/AntonCheat.app -name "*.mobileprovision" -delete
-          zip -qry AntonCheat.ipa Payload
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp AntonCheat.ipa "$GITHUB_WORKSPACE/dist/AntonCheat-ios.ipa"
-          ls -lh "$GITHUB_WORKSPACE/dist/AntonCheat-ios.ipa"
+          package() {
+            local SCHEME="$1"
+            local OUT="$2"
+            rm -rf Payload "$SCHEME.ipa"
+            mkdir -p Payload
+            cp -R "build/$SCHEME.xcarchive/Products/Applications/$SCHEME.app" Payload/
+            # Strip the archive's code signature so the IPA is genuinely unsigned.
+            rm -rf "Payload/$SCHEME.app/_CodeSignature"
+            find "Payload/$SCHEME.app" -name "*.mobileprovision" -delete
+            zip -qry "$SCHEME.ipa" Payload
+            cp "$SCHEME.ipa" "$GITHUB_WORKSPACE/dist/$OUT"
+            ls -lh "$GITHUB_WORKSPACE/dist/$OUT"
+          }
+          package AntonCheat AntonCheat-ios.ipa
+          package Kahoot Kahoot-ios.ipa
 
       - name: package web assets
         run: |
@@ -137,7 +145,34 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
-          **Amethyst v3.3.3** — one IPA, two sites: ANTON and Kahoot. The Kahoot injector reads the player's own socket frames, shows the right tile and browses public quizzes.
+          **Amethyst v3.3.4** — two IPAs now: `AntonCheat-ios.ipa` (ANTON + Kahoot) and `Kahoot-ios.ipa` (Kahoot only). The Kahoot injector is 0.4.0.
+
+          ### Fixes in 3.3.4
+          - Kahoot injector 0.4.0. The live key understands what a player
+            socket actually carries: usually the question **title and colours**,
+            not the choices and never the correct flag. Title-only and
+            choice-only frames are both kept, so a host that hides answers still
+            shows the question and a host that hides the question still lights
+            the tiles.
+          - Self-paced games (`kahoot.it/solo?quizId=<uuid>`) read the board and
+            their own public deck: the answer key is fetched same-origin, matched
+            by question text, and the visible tiles are resolved from it. Verified
+            on a real solo game — question shown, right tile rung, tap scored.
+            An index guess is only trusted when the deck's choices overlap the
+            tiles.
+          - The REST quiz file is no longer mistaken for a game frame. The
+            deck fetch (`/rest/kahoots/<uuid>`) was being parsed by the live
+            walker, which flashed the deck into the panel — including a
+            confidence poll with **every** choice flagged correct. Deck files
+            are now skipped, and surveys/polls are never highlighted or tapped.
+          - Choices accept strings, `{answer:{text}}`, and HTML; the question
+            title is HTML-decoded.
+          - **Separate Kahoot IPA**: `Kahoot-ios.ipa`, bundle
+            `llc.olltaterfx.kahootcheat`, display name `Kahoot`, opens kahoot.it
+            directly and carries only the Kahoot injector. The unified IPA keeps
+            both sites and the title-bar switch.
+          - The live tab prints the frame id, the question type and the choice
+            count it saw, so a host that hides questions is one glance away.
 
           ### Fixes in 3.3.3
           - Kahoot injector 0.3.0. The live key finally reads the real player
@@ -332,6 +367,7 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           gh release create "$TAG" \
             dist/AntonCheat-ios.ipa \
+            dist/Kahoot-ios.ipa \
             dist/amethyst.user.js \
             dist/amethyst-userscripts.zip \
             dist/bookmarklet.txt \
@@ -350,6 +386,7 @@ jobs:
             --latest \
             || gh release upload "$TAG" \
                  dist/AntonCheat-ios.ipa \
+                 dist/Kahoot-ios.ipa \
                  dist/amethyst.user.js \
                  dist/amethyst-userscripts.zip \
                  dist/bookmarklet.txt \

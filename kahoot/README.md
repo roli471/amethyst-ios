@@ -34,6 +34,10 @@ Outputs:
 
 ## Install
 
+- **iPhone / iPad app:** `Kahoot-ios.ipa` (Kahoot only) or
+  `AntonCheat-ios.ipa` (ANTON + Kahoot) from the latest release, installed with
+  AltStore, Sideloadly or TrollStore. The wrapper opens kahoot.it directly and
+  injects the same bundle before the app's scripts.
 - **iPhone / iPad:** install the free **Userscripts** app, point it at
   On My iPhone → Userscripts, unzip `amethyst-kahoot-userscripts.zip` and move
   the `.js` into that folder. Settings → Apps → Safari → Extensions →
@@ -52,11 +56,24 @@ Outputs:
 The player opens a CometD connection to `kahoot.it/cometd/<pin>/<session>`.
 The Bayeux frame holds `{type, id, content}` where **`content` is a JSON
 string** — the question object is double-encoded inside it. That object carries
-`title` (the question text, often HTML) and `choices[]`; the choice the player
-scores as right is flagged `correct: true`. The injector wraps `WebSocket`
-before the app's bundle runs, parses the inner string, matches the correct
-answer to its `answer-<index>` tile and rings it.
+`title` (the question text, often HTML) and, when the host shows answers on
+player devices, `choices[]` with `correct: true` on the right one. The injector
+wraps `WebSocket` before the app's bundle runs, parses the inner string, matches
+the correct answer to its `answer-<index>` tile and rings it.
 
+- Three frame shapes are accepted: title + choices, title only, and choices
+  only. A host that hides the question still ships the tiles; a host that hides
+  the tiles still ships the title. Neither is treated as "no question".
+- When a frame has no flags, the panel reads the visible tiles from the page
+  and resolves them against, in order: an answer learned in a previous reveal,
+  the loaded deck, and — for self-paced solo links (`?quizId=<uuid>`) — the
+  public deck fetched same-origin from `/rest/kahoots/<uuid>`. A live game's id
+  is sniffed from frames and session storage when the launch payload carries it.
+- A question with a deck question at the same `gameBlockIndex` is only answered
+  from the deck when the deck's choices actually overlap the tiles, so slides
+  and shuffled decks cannot shift the answer onto the wrong tile.
+- Surveys, polls, word clouds and open-ended blocks are shown but never
+  highlighted or tapped: their choices are flagged correct on the wire.
 - Tapping goes through React's own `onClick` prop (`__reactProps$*`), because
   the player drops synthetic clicks on production: every handler checks
   `e.isTrusted`, so `el.click()` selects nothing.

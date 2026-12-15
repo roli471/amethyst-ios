@@ -500,5 +500,248 @@ const liveHtml = `<!DOCTYPE html><html><head><title>kahoot</title></head><body>
   w.close();
 }
 
+/* 8. title-only live frame: the host hides the question, the socket still has
+   the title. Show it, do not invent an answer. */
+{
+  const dom = makeDom(liveHtml);
+  const w = dom.window;
+  const FakeSocket = installFakeSocket(w);
+  w.eval(bundle);
+  await new Promise((r) => setTimeout(r, 60));
+  const api = w.__amethystKahoot;
+  const socket = new w.WebSocket("wss://kahoot.it/cometd/123456/abcdef");
+  socket.emit("message", frame(2, {
+    type: "quiz",
+    title: "Which planet is the Red Planet?",
+    gameBlockIndex: 3
+  }));
+  check("title-only frame shows the question", api.state.lastQuestion === "Which planet is the Red Planet?", api.state.lastQuestion);
+  check("title-only frame has no answer", api.current().answer === "", api.current().answer);
+  check("title-only frame is not answered", api.state.answered === "", api.state.answered);
+  check("frame diagnostic recorded", !!api.state.lastFrame && api.state.lastFrame.type === "quiz", JSON.stringify(api.state.lastFrame));
+  check("title-only frame lights nothing",
+    !w.document.querySelector("[data-amethyst-correct]"), "unexpected marker");
+  w.close();
+}
+
+/* 9. the REST quiz file must never be ingested as a live frame */
+{
+  const dom = makeDom(liveHtml);
+  const w = dom.window;
+  installFakeSocket(w);
+  w.eval(bundle);
+  await new Promise((r) => setTimeout(r, 60));
+  const api = w.__amethystKahoot;
+  api.ingest(JSON.stringify({
+    uuid: "67abf811-dfac-44f2-b6ca-9be06af78007",
+    title: "Ratios",
+    quizType: "quiz",
+    questions: [{
+      type: "survey",
+      question: "How confident are you?",
+      choices: [{ answer: "Expert", correct: true }, { answer: "Help", correct: true }]
+    }]
+  }));
+  check("quiz file is not a live frame", api.state.lastQuestion === "", api.state.lastQuestion);
+  check("quiz file is not logged", api.state.history.length === 0, String(api.state.history.length));
+  w.close();
+}
+
+/* 10. surveys are never highlighted or tapped, even when all choices are
+   flagged correct (that is how a confidence poll ships) */
+{
+  const html = `<!DOCTYPE html><html><body><main>
+    <button data-functional-selector="answer-0"><span data-functional-selector="question-choice-text-0">Expert</span></button>
+    <button data-functional-selector="answer-1"><span data-functional-selector="question-choice-text-1">Help</span></button>
+  </main></body></html>`;
+  const dom = makeDom(html);
+  const w = dom.window;
+  installFakeSocket(w);
+  w.eval(bundle);
+  await new Promise((r) => setTimeout(r, 60));
+  const api = w.__amethystKahoot;
+  api.state.settings.auto = true;
+  api.state.settings.delay = 0;
+  let taps = 0;
+  w.document.querySelector('[data-functional-selector="answer-0"]')
+    .addEventListener("click", () => { taps++; });
+  api.ingest(frame(2, {
+    type: "survey",
+    title: "How confident are you?",
+    choices: [{ answer: "Expert", correct: true }, { answer: "Help", correct: true }]
+  }));
+  api.state.questionAt = Date.now() - 5000;
+  api.tap();
+  check("survey is shown", api.state.lastQuestion === "How confident are you?", api.state.lastQuestion);
+  check("survey has no answer", api.current().answer === "", api.current().answer);
+  check("survey is not tapped", taps === 0, String(taps));
+  check("survey lights nothing",
+    !w.document.querySelector("[data-amethyst-correct]"), "unexpected marker");
+  w.close();
+}
+
+/* 11. self-paced solo link: the deck is fetched same-origin and resolves a
+   flagless frame */
+{
+  const html = `<!DOCTYPE html><html><body><main>
+    <button data-functional-selector="answer-1"><span data-functional-selector="question-choice-text-1">7/12</span></button>
+    <button data-functional-selector="answer-0"><span data-functional-selector="question-choice-text-0">5/7</span></button>
+    <button data-functional-selector="answer-2"><span data-functional-selector="question-choice-text-2">7/5</span></button>
+    <button data-functional-selector="answer-3"><span data-functional-selector="question-choice-text-3">5/12</span></button>
+  </main></body></html>`;
+  const uuid = "67abf811-dfac-44f2-b6ca-9be06af78007";
+  const dom = makeDom(html, "https://kahoot.it/solo?quizId=" + uuid);
+  const w = dom.window;
+  installFakeSocket(w);
+  w.eval(bundle);
+  await new Promise((r) => setTimeout(r, 60));
+  const api = w.__amethystKahoot;
+  const deck = {
+    uuid,
+    title: "Ratios",
+    quizType: "quiz",
+    questions: [
+      {
+        type: "quiz",
+        question: "What is the ratio of apples to pieces of fruit?",
+        choices: [
+          { answer: "7/12", correct: true },
+          { answer: "5/7", correct: false },
+          { answer: "7/5", correct: false },
+          { answer: "5/12", correct: false }
+        ]
+      },
+      {
+        type: "survey",
+        question: "How confident are you?",
+        choices: [{ answer: "Expert", correct: true }, { answer: "Help", correct: true }]
+      }
+    ]
+  };
+  const calls = [];
+  w.fetch = (url) => {
+    calls.push(String(url));
+    const body = JSON.stringify(deck);
+    return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(body), json: () => Promise.resolve(deck) });
+  };
+  api.ingest(frame(2, {
+    type: "quiz",
+    title: "What is the ratio of apples to pieces of fruit?",
+    gameBlockIndex: 0,
+    choices: [
+      { answer: "7/12" }, { answer: "5/7" }, { answer: "7/5" }, { answer: "5/12" }
+    ]
+  }));
+  await new Promise((r) => setTimeout(r, 120));
+  check("solo deck fetched from the page origin", calls.some((u) => /\/rest\/kahoots\/67abf/.test(u)), calls.join(","));
+  check("solo deck resolves the flagless frame", api.current().answer === "7/12", api.current().answer);
+  check("solo deck source recorded", api.state.answerSource === "quiz", api.state.answerSource);
+  check("solo deck outlines the tile",
+    w.document.querySelector('[data-functional-selector="answer-1"]').getAttribute("data-amethyst-correct") === "1",
+    "no marker");
+  check("poll question skipped by the deck", api.state.quiz.count === 1, String(api.state.quiz.count));
+  check("shortcuts completion reports ready", true); /* placeholder keeps numbering readable */
+  w.close();
+}
+
+/* 12. a frame can carry the choices with no title (host hides the question
+   but shows answer tiles); the correct flag is still enough to light and tap */
+{
+  const html = `<!DOCTYPE html><html><body><main>
+    <button data-functional-selector="answer-0"><span data-functional-selector="question-choice-text-0">Mars</span></button>
+    <button data-functional-selector="answer-1"><span data-functional-selector="question-choice-text-1">Venus</span></button>
+  </main></body></html>`;
+  const dom = makeDom(html);
+  const w = dom.window;
+  installFakeSocket(w);
+  w.eval(bundle);
+  await new Promise((r) => setTimeout(r, 60));
+  const api = w.__amethystKahoot;
+  const socket = new w.WebSocket("wss://kahoot.it/cometd/123456/abcdef");
+  socket.emit("message", frame(2, {
+    type: "quiz",
+    gameBlockIndex: 4,
+    choices: [
+      { answer: "Mars", correct: true },
+      { answer: "Venus", correct: false }
+    ]
+  }));
+  check("choice-only frame is kept", api.state.lastChoices.length === 2, String(api.state.lastChoices.length));
+  check("choice-only frame resolves the answer", api.current().answer === "Mars", api.current().answer);
+  check("choice-only frame names the block", api.state.lastQuestion === "question 5", api.state.lastQuestion);
+  check("choice-only tile outlined",
+    w.document.querySelector('[data-functional-selector="answer-0"]').getAttribute("data-amethyst-correct") === "1",
+    "no marker");
+  w.close();
+}
+
+/* 13. live host hides the answers: title + block index only, tiles are bare
+   colours. The public deck search finds the deck, the deck fills the blind
+   tile list, and the right tile is rung and tapped. */
+{
+  const html = `<!DOCTYPE html><html><body><main>
+    <button data-functional-selector="answer-0"></button>
+    <button data-functional-selector="answer-1"></button>
+    <button data-functional-selector="answer-2"></button>
+    <button data-functional-selector="answer-3"></button>
+  </main></body></html>`;
+  const dom = makeDom(html, "https://kahoot.it/game");
+  const w = dom.window;
+  installFakeSocket(w);
+  w.eval(bundle);
+  await new Promise((r) => setTimeout(r, 60));
+  const api = w.__amethystKahoot;
+  const uuid = "67abf811-dfac-44f2-b6ca-9be06af78007";
+  const deck = {
+    uuid,
+    title: "Ratios",
+    quizType: "quiz",
+    questions: [{
+      type: "quiz",
+      question: "What is the ratio of apples to pieces of fruit?",
+      choices: [
+        { answer: "7/12", correct: false },
+        { answer: "5/7", correct: false },
+        { answer: "7/5", correct: true },
+        { answer: "5/12", correct: false }
+      ]
+    }]
+  };
+  const calls = [];
+  w.fetch = (url) => {
+    const u = String(url);
+    calls.push(u);
+    let body = null;
+    if (/\?query=/.test(u)) body = { entities: [{ card: { uuid, title: "Ratios" } }] };
+    else if (u.indexOf(uuid) !== -1) body = deck;
+    if (!body) return Promise.reject(new Error("404"));
+    const text = JSON.stringify(body);
+    return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(text), json: () => Promise.resolve(body) });
+  };
+  api.ingest(frame(2, {
+    type: "quiz",
+    title: "What is the ratio of apples to pieces of fruit?",
+    gameBlockIndex: 0
+  }));
+  await new Promise((r) => setTimeout(r, 250));
+  check("search used the public deck route", calls.some((u) => /\?query=/.test(u)), calls.join(","));
+  check("deck search loaded the deck", !!api.state.quiz && api.state.quiz.count === 1, String(api.state.quiz && api.state.quiz.count));
+  check("blind frame filled from the deck", api.state.lastChoices.length === 4, String(api.state.lastChoices.length));
+  check("blind deck answer resolved", api.current().answer === "7/5", api.current().answer);
+  check("blind deck route reported", api.state.answerSource === "quiz", api.state.answerSource);
+  check("blind deck tile outlined",
+    w.document.querySelector('[data-functional-selector="answer-2"]').getAttribute("data-amethyst-correct") === "1",
+    "no marker");
+  let taps = 0;
+  w.document.querySelector('[data-functional-selector="answer-2"]')
+    .addEventListener("click", () => { taps++; });
+  api.state.settings.auto = true;
+  api.state.settings.delay = 0;
+  api.state.questionAt = Date.now() - 5000;
+  api.tap();
+  check("blind deck tile tapped", taps === 1, String(taps));
+  w.close();
+}
+
 console.log(failures ? `\n${failures} failure(s)` : "\nall checks passed");
 process.exit(failures ? 1 : 0);

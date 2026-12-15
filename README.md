@@ -9,7 +9,7 @@ Everything is local: **no proxy, no certificate, no server, no modified ANTON
 build.** The optional ghost link is the only network feature and it is off by
 default.
 
-**Version:** 3.3.3 · **Codename:** amethyst · **Injector:** ~268 KB
+**Version:** 3.3.4 · **Codename:** amethyst · **Injector:** ~268 KB
 
 **Web:** https://ropro15.github.io/anton-cheat/ · **IPA:** [latest release](https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa)
 
@@ -18,15 +18,38 @@ default.
 ## Kahoot
 
 The same IPA also opens **kahoot.it**. The wrapper bundles two host-guarded
-injectors; single-tap the title bar and pick **Open kahoot**. The Kahoot panel
-reads the player's own socket frames (question + correct flag), rings the right
-tile and can tap it, and its Quiz tab browses any public quiz on
-create.kahoot.it.
+injectors; single-tap the title bar and pick **Open kahoot**. There is also a
+**Kahoot-only IPA** — `Kahoot-ios.ipa` — that boots straight to kahoot.it with
+only the Kahoot injector.
+
+The Kahoot panel reads the player's own socket frames (question + correct flag),
+rings the right tile and can tap it. When a host hides the choices, it keeps the
+question and resolves the tiles from the page and — on self-paced solo links —
+the public deck. Its Quiz tab browses any public quiz on create.kahoot.it.
 
 - Web: https://ropro15.github.io/anton-cheat/kahoot/
+- Download: `Kahoot-ios.ipa` or `AntonCheat-ios.ipa`
 - Source: `kahoot/` — `cd kahoot && npm install && node tools/build.mjs && node tools/test.mjs`
 - Downloads: `amethyst-kahoot.user.js`, `amethyst-kahoot-userscripts.zip`,
   `amethyst-kahoot-extension.zip`, `kahoot-bookmarklet.txt`, `kahoot-probe.js`.
+
+## What's new in v3.3.4
+
+- **Kahoot-only IPA:** `Kahoot-ios.ipa` (bundle `llc.olltaterfx.kahootcheat`,
+  display name "Kahoot") boots straight to kahoot.it with only the Kahoot
+  injector. The unified IPA still carries both sites and the title-bar switch.
+- **Kahoot live key 0.4.0:** title-only and choice-only frames are both kept;
+  a host that hides answers now still shows the question and a host that hides
+  the question still lights the tiles.
+- **Deck fallback:** self-paced solo links (`?quizId=…`) fetch their own public
+  deck and resolve every question by title; live games sniff the deck id from
+  frames and session storage when the launch payload carries it.
+- **No false taps:** surveys, polls, word clouds and open-ended blocks are shown
+  but never highlighted or tapped, and the REST quiz file is no longer parsed
+  as a live game frame (it used to flash a confidence poll with every choice
+  correct).
+- **Panel diagnostic:** the live tab prints the frame id, question type and
+  choice count on the wire, so a host that hides questions is one glance away.
 
 ## What's new in v3.2.5
 

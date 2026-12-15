@@ -21,8 +21,8 @@
  * Source is split under src/ and stitched by tools/build.mjs.
  */
 
-var VERSION = "0.3.0";
-var BUILD_TAG = "amethyst-kahoot.0.3.0";
+var VERSION = "0.4.0";
+var BUILD_TAG = "amethyst-kahoot.0.4.0";
 
 if (window.__amethystKahootLoaded) {
   if (document.getElementById("amethyst-kahoot-host")) return;
@@ -42,6 +42,7 @@ var QUIZ_API = "https://create.kahoot.it/rest/kahoots";
 var state = {
   settings: {
     auto: true,
+    autoDeck: true,
     delay: 400,
     highlight: true,
     bubble: true,
@@ -73,6 +74,8 @@ var state = {
   questionAt: 0,
   answerSource: "",
   storeFound: false,
+  deckUuid: "",
+  lastFrame: null,
   history: [],
   /* quiz */
   quiz: null,
@@ -274,14 +277,31 @@ function correctIndexes(node) {
 }
 
 function choiceFrom(raw, index) {
+  /* some player builds send the choice as a bare string */
+  if (typeof raw === "string") {
+    var bare = htmlToText(raw).trim();
+    if (!bare) return null;
+    return { answer: bare, html: raw, correct: false, index: index, hasImage: false };
+  }
   if (!raw || typeof raw !== "object") return null;
   var answer = raw.answer != null ? raw.answer
     : raw.text != null ? raw.text
     : raw.title != null ? raw.title
     : raw.label != null ? raw.label
+    : raw.choice != null ? raw.choice
+    : raw.answerText != null ? raw.answerText
     : "";
+  /* `answer` can itself be an object: {answer:{text:"..."}} */
+  if (answer && typeof answer === "object") {
+    answer = answer.text != null ? answer.text
+      : answer.title != null ? answer.title
+      : answer.label != null ? answer.label
+      : answer.answer != null ? answer.answer
+      : "";
+  }
   var plain = htmlToText(answer).trim();
-  var hasImage = !!(raw.image || raw.imageMetadata || raw.imageId);
+  var image = raw.image || raw.imageUrl || raw.media || raw.imageMetadata || raw.imageId;
+  var hasImage = !!image;
   if (!plain && !hasImage) return null;
   return {
     answer: plain,
@@ -323,7 +343,8 @@ function collectQuestions(node, out, depth) {
     } catch (e) {}
     return out;
   }
-  if (typeof node !== "object") return out;
+  if (typeof node !== "object" || node === null) return out;
+  if (isQuizFile(node)) return out;
   if (Array.isArray(node)) {
     for (var i = 0; i < node.length; i++) collectQuestions(node[i], out, depth + 1);
     return out;
@@ -331,10 +352,14 @@ function collectQuestions(node, out, depth) {
 
   var choices = choiceList(node);
   var question = textOf(node);
-  if (choices.length && question) {
+  /* A live frame can name the question before the choice list is attached
+     (host hides the question but shows the tiles), can carry the tiles with no
+     title, or can carry only the title. Keep all three: a choice-only frame
+     still has the correct flags and is enough to light and tap the tile. */
+  if (question || choices.length) {
     var marked = choices;
     var indexes = correctIndexes(node);
-    if (indexes) {
+    if (indexes && choices.length) {
       marked = [];
       for (var c = 0; c < choices.length; c++) {
         marked.push({
@@ -380,6 +405,9 @@ var ACTION_NAMES = {
   2: "START_QUESTION",
   8: "REVEAL_ANSWER",
   9: "START_QUIZ",
+  10: "RESET_CONTROLLER",
+  12: "FEEDBACK",
+  13: "REVEAL_RANKING",
   14: "USERNAME_ACCEPTED"
 };
 
@@ -391,10 +419,35 @@ function noteAction(serverId) {
   }
 }
 
+/* the REST deck http://kahoot.it/rest/kahoots/<uuid> is also JSON and looks
+   like a question to the generic walker; it is a quiz file, not a game frame,
+   and ingesting it would flash the whole deck (including all-correct polls) */
+function isQuizFile(node) {
+  return !!(node && typeof node === "object" && node.uuid && Array.isArray(node.questions) &&
+    (node.quizType || node.title));
+}
+
+/* a live game normally names the deck once; if the id is in a frame (a quiz
+   link, a challenge launch, a recovery payload) the answer key can be fetched
+   from the public REST route and every question resolved by title */
+var UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+function sniffQuizId(text) {
+  if (!text || typeof text !== "string") return;
+  var m = text.match(/"(?:quizId|kahootId|quizUuid|kahootUuid)"\s*:\s*"([^"]{16,64})"/i);
+  if (!m) return;
+  if (!UUID_RE.test(m[1])) return;
+  if (m[1] === state.deckUuid) return;
+  state.deckUuid = m[1];
+  deckTried = "";
+}
+
 function ingestFrame(text) {
+  sniffQuizId(typeof text === "string" ? text : "");
   var packets = parseFrame(text);
   if (!packets.length) return [];
   var found = [];
+  var rich = null;
   for (var i = 0; i < packets.length; i++) {
     var packet = packets[i];
     var frames = Array.isArray(packet) ? packet : [packet];
@@ -403,6 +456,7 @@ function ingestFrame(text) {
       if (!frame || typeof frame !== "object") continue;
       if (frame.data && typeof frame.data === "object") {
         noteAction(frame.data.id);
+        if (!rich) rich = surveyFrame(frame.data);
         /* the payload rides in data.content as a JSON string */
         collectQuestions(frame.data.content, found, 0);
         collectQuestions(frame.data, found, 0);
@@ -412,7 +466,19 @@ function ingestFrame(text) {
   }
   state.frames++;
   state.lastPacketAt = Date.now();
+  if (rich) state.lastFrame = rich;
   if (!found.length) {
+    if (rich && rich.index != null && !state.lastQuestion) {
+      /* the host hides the question from the player: all the socket has is
+         the game-block index — still show that a question is running */
+      applyQuestion({
+        question: rich.question || domQuestionText() || ("question " + (rich.index + 1)),
+        choices: [],
+        type: rich.type,
+        index: rich.index
+      }, "socket");
+      return [];
+    }
     if (state.frames % 10 === 1) dlog("frame without a question", state.lastAction);
     paintLive();
     return [];
@@ -422,6 +488,27 @@ function ingestFrame(text) {
   }
   paintLive();
   return found;
+}
+
+/* what the socket itself knows about the frame, before any choice hunting */
+function surveyFrame(data) {
+  var content = data.content;
+  if (typeof content === "string") {
+    try {
+      content = JSON.parse(content);
+    } catch (e) {
+      return null;
+    }
+  }
+  if (!content || typeof content !== "object") return { question: "", type: "", index: null };
+  var title = textOf(content) || (typeof content.gameBlockTitle === "string" ? htmlToText(content.gameBlockTitle) : "");
+  return {
+    question: title,
+    type: content.type || content.gameBlockType || "",
+    index: typeof content.gameBlockIndex === "number" ? content.gameBlockIndex : null,
+    count: Array.isArray(content.choices) ? content.choices.length : 0,
+    keys: Object.keys(content).slice(0, 24)
+  };
 }
 
 /* ---------- redux fallback ----------
@@ -560,6 +647,316 @@ function syncStore() {
   return true;
 }
 
+/* ---------- dom rescue ----------
+   Hosts can hide the question and the choices from the player ("show
+   questions & answers on players' devices" off). The page still draws colored
+   tiles; a few builds still put the answer text in the DOM. When the socket
+   only carries the title (or nothing at all), read what the page shows. */
+function harvestChoicesFromDom(questionText) {
+  var nodes = [];
+  var selectors = [
+    '[data-functional-selector^="answer-"]',
+    '[data-functional-selector^="question-choice-text-"]'
+  ];
+  for (var s = 0; s < selectors.length; s++) {
+    try {
+      var found = document.querySelectorAll(selectors[s]);
+      for (var i = 0; i < found.length; i++) {
+        if (nodes.indexOf(found[i]) === -1) nodes.push(found[i]);
+      }
+    } catch (e) {}
+  }
+  if (!nodes.length) return [];
+  var out = [];
+  for (var n = 0; n < nodes.length; n++) {
+    var el = nodes[n];
+    var sel = "";
+    try {
+      sel = el.getAttribute("data-functional-selector") || "";
+    } catch (e2) {}
+    var index = null;
+    var m = sel.match(/answer-(\d+)$/);
+    if (m) index = Number(m[1]);
+    var text = answerTextOf(el);
+    var plain = htmlToText(text).trim();
+    if (!plain) {
+      var spans = el.querySelectorAll ? el.querySelectorAll('[data-functional-selector^="question-choice-text-"]') : [];
+      if (spans.length) plain = htmlToText(spans[0].textContent).trim();
+    }
+    if (!plain) continue;
+    var already = false;
+    for (var o = 0; o < out.length; o++) {
+      if (norm(out[o].answer) === norm(plain)) { already = true; break; }
+    }
+    if (already) continue;
+    out.push({ answer: plain, html: plain, correct: false, index: index, hasImage: false });
+  }
+  return out;
+}
+
+function domQuestionText() {
+  var selectors = [
+    '[data-functional-selector="question-title"]',
+    '[data-functional-selector="restricted-game-block-question-title"]',
+    '[data-functional-selector^="block-title"]',
+    '[data-functional-selector^="question-type-heading"]'
+  ];
+  for (var s = 0; s < selectors.length; s++) {
+    try {
+      var el = document.querySelector(selectors[s]);
+      if (el) {
+        var text = htmlToText(el.textContent).trim();
+        if (text) return text;
+      }
+    } catch (e) {}
+  }
+  return "";
+}
+
+/* self-paced games put the deck id in the URL: /solo?quizId=<uuid> */
+function quizUuidFromLocation() {
+  try {
+    var href = String(location.href || "");
+    var param = href.match(/[?&](?:quizId|quiz_id)=([0-9a-f-]{20,})/i);
+    if (param) return param[1];
+    var path = href.match(/\/solo\/([0-9a-f-]{20,})/i);
+    if (path) return path[1];
+  } catch (e) {}
+  return "";
+}
+
+/* the player stashes launch params in sessionStorage; a challenge/solo launch
+   leaves the quiz id there even after the URL is rewritten */
+var storageTried = false;
+
+function sniffStorageQuizId() {
+  if (storageTried) return state.deckUuid;
+  storageTried = true;
+  var stores = [];
+  try {
+    stores.push(window.sessionStorage, window.localStorage);
+  } catch (e) {}
+  for (var s = 0; s < stores.length; s++) {
+    var store = stores[s];
+    if (!store) continue;
+    try {
+      for (var i = 0; i < store.length; i++) {
+        var key = store.key(i);
+        var value = store.getItem(key) || "";
+        if (!/quiz|kahoot|challenge|game/i.test(key)) continue;
+        var m = value.match(UUID_RE);
+        if (m) {
+          state.deckUuid = m[0];
+          return state.deckUuid;
+        }
+      }
+    } catch (e2) {}
+  }
+  return state.deckUuid;
+}
+
+var deckTried = "";
+var deckBusy = false;
+
+function loadDeckForSolo(uuid) {
+  /* on kahoot.it the player already reads /rest/kahoots/<uuid> same-origin */
+  return fetchJson("/rest/kahoots/" + encodeURIComponent(uuid) + "?checkValid=true").then(function (raw) {
+    state.quiz = parseQuiz(raw);
+    paintQuiz();
+    return state.quiz;
+  });
+}
+
+function ensureDeckForQuestion() {
+  if (state.quiz || deckBusy) return;
+  var uuid = quizUuidFromLocation() || state.deckUuid || sniffStorageQuizId();
+  if (!uuid || uuid === deckTried) return;
+  deckTried = uuid;
+  deckBusy = true;
+  var done = function () {
+    deckBusy = false;
+    resolveCurrentFromTables();
+    paintLive();
+  };
+  try {
+    var job = null;
+    try {
+      job = loadDeckForSolo(uuid);
+    } catch (e) {
+      job = null;
+    }
+    if (job && typeof job.catch === "function") {
+      job = job.catch(function () {
+        return loadQuiz(uuid);
+      });
+    } else {
+      job = loadQuiz(uuid);
+    }
+    if (job && typeof job.then === "function") job.then(done, done);
+    else done();
+  } catch (e2) {
+    deckBusy = false;
+  }
+}
+
+/* the deck loaded for this game, matched by question text */
+function deckQuestionByTitle(question) {
+  if (!state.quiz) return null;
+  var target = norm(htmlToText(question));
+  if (!target) return null;
+  for (var i = 0; i < state.quiz.questions.length; i++) {
+    if (norm(state.quiz.questions[i].question) === target) return state.quiz.questions[i];
+  }
+  return null;
+}
+
+/* A live game whose host hides the answers still ships the question title.
+   The public deck search is open, so search it by the question text and load
+   the first deck that contains that exact question. One search per title. */
+var deckSearchTried = {};
+var deckSearchBusy = false;
+
+function deckBase() {
+  return isPlayerHost() ? "/rest/kahoots" : QUIZ_API;
+}
+
+function probeDeckList(uuids, at, target) {
+  if (at >= uuids.length) return null;
+  var url = deckBase() + "/" + encodeURIComponent(uuids[at]);
+  return fetchJson(url).then(function (raw) {
+    var deck = parseQuiz(raw);
+    for (var i = 0; i < deck.questions.length; i++) {
+      if (norm(deck.questions[i].question) === target) {
+        if (!deck.uuid) deck.uuid = uuids[at];
+        return deck;
+      }
+    }
+    return probeDeckList(uuids, at + 1, target);
+  }).catch(function () {
+    return probeDeckList(uuids, at + 1, target);
+  });
+}
+
+function searchDeckForQuestion(question) {
+  if (state.quiz || deckSearchBusy) return;
+  var title = htmlToText(question).trim();
+  /* a placeholder from a frame that hid even the title is not searchable */
+  if (!title || /^question \d*$/i.test(title) || title.length < 3) return;
+  var target = norm(title);
+  if (deckSearchTried[target]) return;
+  deckSearchTried[target] = true;
+  deckSearchBusy = true;
+  var url = deckBase() + "?query=" + encodeURIComponent(htmlToText(question)) + "&limit=6";
+  var done = function (deck) {
+    deckSearchBusy = false;
+    if (!deck) return;
+    state.quiz = deck;
+    state.deckUuid = deck.uuid || state.deckUuid;
+    deckTried = deck.uuid || deckTried;
+    dlog("deck found by search", deck.title, deck.count);
+    resolveCurrentFromTables();
+    paintLive();
+  };
+  try {
+    fetchJson(url).then(function (res) {
+      var entities = res && Array.isArray(res.entities) ? res.entities
+        : Array.isArray(res) ? res : [];
+      var uuids = [];
+      for (var i = 0; i < entities.length && uuids.length < 6; i++) {
+        var card = entities[i] && entities[i].card ? entities[i].card : entities[i];
+        if (card && card.uuid) uuids.push(card.uuid);
+      }
+      if (!uuids.length) return done(null);
+      return probeDeckList(uuids, 0, target).then(done, function () { done(null); });
+    }, function () { done(null); });
+  } catch (e) {
+    deckSearchBusy = false;
+  }
+}
+
+/* a self-paced game numbers its blocks; the deck file may include slides, so
+   an index guess is only trusted when the deck's choices overlap the tiles */
+function deckAnswerByIndex() {
+  if (!state.quiz || state.lastIndex == null || !state.lastChoices.length) return "";
+  var q = state.quiz.questions[state.lastIndex];
+  if (!q && state.quiz.questions.length) q = state.quiz.questions[state.lastIndex - 1];
+  if (!q || !q.answer) return "";
+  var hits = 0;
+  for (var i = 0; i < state.lastChoices.length; i++) {
+    for (var c = 0; c < q.choices.length; c++) {
+      if (norm(q.choices[c].answer) === norm(state.lastChoices[i].answer)) {
+        hits++;
+        break;
+      }
+    }
+  }
+  return hits >= Math.min(2, state.lastChoices.length) ? q.answer : "";
+}
+
+/* fill the current question from the deck / learned table without waiting for
+   another frame (the deck arrives asynchronously) */
+function resolveCurrentFromTables() {
+  if (!state.lastQuestion) return false;
+  if (state.lastChoices.some(function (c) { return c.correct; })) return false;
+  if (isNonScoredType(state.lastType)) return false;
+
+  /* Host hides the answers: the frame has the title and the block index, but
+     no choices at all. The deck still has both, so take the choice list from
+     the deck (order matches the tiles while shuffle is off) and mark it. */
+  if (!state.lastChoices.length && state.quiz) {
+    var block = deckQuestionByTitle(state.lastQuestion) ||
+      (state.lastIndex != null ? state.quiz.questions[state.lastIndex] : null) ||
+      (state.lastIndex != null ? state.quiz.questions[state.lastIndex - 1] : null);
+    if (block && block.choices && block.choices.length) {
+      var filled = [];
+      for (var f = 0; f < block.choices.length; f++) {
+        filled.push({
+          answer: block.choices[f].answer,
+          html: block.choices[f].answer,
+          correct: block.choices[f].correct === true,
+          index: f,
+          hasImage: false
+        });
+      }
+      if (filled.some(function (c) { return c.correct; })) {
+        state.lastChoices = filled;
+        state.answerSource = "quiz";
+        dlog("blind deck fill", state.lastQuestion, block.answer);
+        paintLive();
+        highlightAnswer();
+        return true;
+      }
+    }
+  }
+
+  var deck = answerFromQuiz(state.lastQuestion);
+  var source = "quiz";
+  var answerText = deck;
+  if (!answerText) {
+    answerText = deckAnswerByIndex();
+    source = "quiz-index";
+  }
+  if (!answerText) {
+    answerText = learnedAnswer(state.lastQuestion);
+    source = "learned";
+  }
+  if (!answerText) return false;
+  var parts = answerText.split(" / ");
+  var marked = 0;
+  for (var i = 0; i < state.lastChoices.length; i++) {
+    if (parts.indexOf(state.lastChoices[i].answer) !== -1) {
+      state.lastChoices[i].correct = true;
+      marked++;
+    }
+  }
+  if (!marked) return false;
+  state.answerSource = source;
+  dlog("resolved from", source, answerText);
+  paintLive();
+  highlightAnswer();
+  return true;
+}
+
 /* ---------- apply ---------- */
 
 function questionSignature(question, choices) {
@@ -586,7 +983,9 @@ function sameQuestion(question, index) {
 }
 
 function applyQuestion(question, source) {
-  if (!question || !question.choices || !question.choices.length) return false;
+  if (!question) return false;
+  if (!question.choices) question.choices = [];
+  if (!question.question && !question.choices.length) return false;
   if (!question.question) question.question = "question " + (question.index != null ? question.index + 1 : "");
 
   var fresh = !sameQuestion(question.question, question.index);
@@ -615,8 +1014,25 @@ function applyQuestion(question, source) {
     question.choices = merged;
   }
 
+  /* surveys and polls have no right tile: every choice is flagged correct on
+     the wire; never ring or tap them */
+  if (isNonScoredType(question.type)) {
+    for (var z = 0; z < question.choices.length; z++) question.choices[z].correct = false;
+  }
+
   var correct = question.choices.filter(function (c) { return c.correct; });
   var derived = "";
+
+  if (!correct.length && !question.choices.length && fresh) {
+    /* host has "show questions on player" off: colors only, no data. The
+       tiles still carry the text, so read them off the page. */
+    var harvest = harvestChoicesFromDom(question.question);
+    if (harvest.length) {
+      question.choices = harvest;
+      correct = harvest.filter(function (c) { return c.correct; });
+      if (correct.length) derived = "dom";
+    }
+  }
 
   if (!correct.length) {
     var known = learnedAnswer(question.question);
@@ -644,6 +1060,17 @@ function applyQuestion(question, source) {
     }
   }
 
+  /* no deck loaded yet: a self-paced game carries its quizId in the URL, and
+     a live game can be resolved by searching the public deck for the title */
+  if (!correct.length && !isNonScoredType(question.type)) {
+    ensureDeckForQuestion();
+    searchDeckForQuestion(question.question);
+  }
+
+  if (fresh || state.questionSignature !== questionSignature(question.question, question.choices)) {
+    state.questionSignature = questionSignature(question.question, question.choices);
+  }
+
   if (fresh) {
     clearMarks();
     state.answered = "";
@@ -654,16 +1081,6 @@ function applyQuestion(question, source) {
     state.questionAt = Date.now();
     state.questionKey = norm(question.question);
     state.lastIndex = question.index;
-    var signature = questionSignature(question.question, question.choices);
-    state.questionSignature = signature;
-    if (remember(signature) && correct.length) {
-      state.history.push({
-        question: question.question,
-        answer: correct.length === 1 ? correct[0].answer : correct.map(function (c) { return c.answer; }).join(" / "),
-        at: Date.now()
-      });
-      if (state.history.length > 40) state.history.shift();
-    }
   } else if (!state.lastChoices.length) {
     state.questionAt = Date.now();
   }
@@ -676,6 +1093,18 @@ function applyQuestion(question, source) {
   state.tappedVia = "";
 
   if (correct.length === 1) learnAnswer(question.question, correct[0].answer);
+
+  if (correct.length) {
+    var signature = questionSignature(question.question, question.choices);
+    if (remember(signature)) {
+      state.history.push({
+        question: question.question,
+        answer: correct.length === 1 ? correct[0].answer : correct.map(function (c) { return c.answer; }).join(" / "),
+        at: Date.now()
+      });
+      if (state.history.length > 40) state.history.shift();
+    }
+  }
 
   dlog("question", state.lastQuestion, state.answerSource, correct.map(function (c) { return c.answer; }));
   paintLive();
@@ -786,7 +1215,23 @@ function findChoiceElement(answerText, index) {
   /* a frame that carries only the right choice numbers it 0; the index is only
      meaningful when the full list is on the wire */
   var byIndex = state.lastChoices.length > 1 ? findChoiceByIndex(index) : null;
-  if (byIndex) return byIndex;
+  if (byIndex) {
+    /* the payload order and the tile order can drift (shuffled answers, a
+       deck resolved by text). Trust the index only when the tile it names
+       actually says the answer; a tile that only draws a shape glyph carries
+       no text to compare, so the index is all there is. */
+    var target0 = norm(answerText);
+    if (!target0) return byIndex;
+    var raw0 = answerTextOf(byIndex);
+    var letters = norm(raw0).replace(/[^0-9a-z\u00C0-\u024F]/g, "");
+    if (!letters) return byIndex;
+    var variants0 = textVariants(raw0);
+    for (var v0 = 0; v0 < variants0.length; v0++) {
+      if (variants0[v0] && (variants0[v0] === target0 || variants0[v0].indexOf(target0) !== -1)) {
+        return byIndex;
+      }
+    }
+  }
   var target = norm(answerText);
   if (!target) return null;
   var list = candidates();
@@ -1024,10 +1469,54 @@ function storeStillOpen() {
   }
 }
 
+/* ---------- dom snapshot ----------
+   Self-paced games run the deck on the client: after the lobby there are no
+   question frames, only the rendered board. A host with \"show questions\"
+   off is the same problem from the other side. Poll the board: if a title and
+   visible tiles are there and the socket has not already resolved this
+   question, take the screen as the frame and let the loaded deck answer it. */
+function domSnapshot() {
+  if (!state.settings.highlight && !state.settings.auto) return false;
+  var title = domQuestionText();
+  if (!title) return false;
+  var tiles = harvestChoicesFromDom(title);
+  if (!tiles.length) return false;
+
+  var same = state.lastQuestion && norm(state.lastQuestion) === norm(title);
+  if (same && state.lastChoices.some(function (c) { return c.correct; })) return false;
+  if (same && state.lastChoices.length >= tiles.length) return false;
+
+  if (same) {
+    return applyQuestion({
+      question: state.lastQuestion,
+      choices: tiles,
+      type: state.lastType || "quiz",
+      index: state.lastIndex
+    }, "dom");
+  }
+  return applyQuestion({
+    question: title,
+    choices: tiles,
+    type: "quiz",
+    index: null
+  }, "dom");
+}
+
 function autoTick() {
+  /* a loaded deck or a learned answer can resolve the question asynchronously */
+  if (!state.lastChoices.some(function (c) { return c.correct; })) {
+    ensureDeckForQuestion();
+    domSnapshot();
+    resolveCurrentFromTables();
+    if (state.lastQuestion && !state.quiz) searchDeckForQuestion(state.lastQuestion);
+  }
   syncStore();
   highlightAnswer();
+  if (state.settings.autoDeck && state.lastQuestion && !state.lastChoices.length) {
+    ensureDeckForQuestion();
+  }
   if (!state.settings.auto) return;
+  if (isNonScoredType(state.lastType)) return;
   var correct = currentCorrect();
   if (!correct.length) return;
   if (!state.questionAt) return;
@@ -1243,28 +1732,41 @@ function apiGet(path) {
   });
 }
 
+/* polls, surveys and open-ended blocks have no single right tile — tapping
+   all of them (a confidence poll flags every choice correct) is wrong */
+function isNonScoredType(type) {
+  return /^(survey|word_cloud|open_ended|brainstorming|scale|nps|feedback|multiple_select_poll|content)$/.test(
+    String(type || "").toLowerCase()
+  );
+}
+
 function parseQuiz(raw) {
   if (!raw || typeof raw !== "object") throw new Error("empty quiz");
   var questions = Array.isArray(raw.questions) ? raw.questions : [];
   var parsed = [];
   for (var i = 0; i < questions.length; i++) {
     var q = questions[i] || {};
+    var type = String(q.type || q.questionType || "quiz");
+    if (isNonScoredType(type)) continue;
     var choices = Array.isArray(q.choices) ? q.choices : [];
     var list = [];
     for (var c = 0; c < choices.length; c++) {
       var choice = choices[c] || {};
       var answer = choice.answer != null ? choice.answer : choice.text;
       if (answer == null || !String(answer).trim()) continue;
-      list.push({ answer: String(answer), correct: choice.correct === true });
+      list.push({ answer: htmlToText(String(answer)).trim(), correct: choice.correct === true });
     }
     if (!list.length) continue;
+    var correct = list.filter(function (x) { return x.correct; });
+    /* a deck question with every choice correct is a poll in disguise */
+    if (!correct.length || correct.length === list.length) continue;
     parsed.push({
       index: parsed.length + 1,
-      question: String(q.question != null ? q.question : ""),
-      type: String(q.type || q.questionType || "quiz"),
+      question: htmlToText(String(q.question != null ? q.question : "")).trim(),
+      type: type,
       time: Number(q.time || 0),
       choices: list,
-      answer: list.filter(function (x) { return x.correct; }).map(function (x) { return x.answer; }).join(" / ")
+      answer: correct.map(function (x) { return x.answer; }).join(" / ")
     });
   }
   return {
@@ -1334,14 +1836,16 @@ function searchQuizzes(query) {
    frame arrives without the correct flag. */
 function answerFromQuiz(questionText) {
   if (!state.quiz) return "";
-  var target = norm(questionText);
+  var target = norm(htmlToText(questionText));
   if (!target) return "";
   for (var i = 0; i < state.quiz.questions.length; i++) {
     var q = state.quiz.questions[i];
+    if (!q.answer) continue;
     if (norm(q.question) === target) return q.answer;
   }
   for (var j = 0; j < state.quiz.questions.length; j++) {
     var other = state.quiz.questions[j];
+    if (!other.answer) continue;
     if (target && norm(other.question).indexOf(target) !== -1) return other.answer;
   }
   return "";
@@ -1484,6 +1988,8 @@ function buildUi() {
   qCard.appendChild(el("div", "k-label", "answer"));
   ui.answer = el("div", "k-answer", "—");
   qCard.appendChild(ui.answer);
+  ui.frameInfo = el("div", "k-muted", "");
+  qCard.appendChild(ui.frameInfo);
   live.appendChild(qCard);
 
   ui.answerBtn = el("button", "k-btn primary", "Tap the answer");
@@ -1553,6 +2059,14 @@ function buildUi() {
   hlLabel.appendChild(ui.highlight);
   settings.appendChild(hlLabel);
 
+  var deckLabel = el("label", "k-toggle");
+  deckLabel.appendChild(el("span", null, "Read deck from solo link"));
+  ui.deck = document.createElement("input");
+  ui.deck.type = "checkbox";
+  ui.deck.className = "k-switch";
+  deckLabel.appendChild(ui.deck);
+  settings.appendChild(deckLabel);
+
   var bubbleLabel = el("label", "k-toggle");
   bubbleLabel.appendChild(el("span", null, "Show bubble"));
   ui.bubbleToggle = document.createElement("input");
@@ -1621,6 +2135,11 @@ function wireUi() {
     state.settings.highlight = ui.highlight.checked;
     saveSettings();
     if (state.settings.highlight) highlightAnswer();
+  });
+  ui.deck.addEventListener("change", function () {
+    state.settings.autoDeck = ui.deck.checked;
+    saveSettings();
+    if (state.settings.autoDeck) ensureDeckForQuestion();
   });
   ui.bubbleToggle.addEventListener("change", function () {
     state.settings.bubble = ui.bubbleToggle.checked;
@@ -1813,6 +2332,21 @@ function paintLive() {
   ui.auto.checked = state.settings.auto;
   ui.delay.value = String(state.settings.delay);
 
+  var info = "";
+  if (state.lastFrame) {
+    var frame = state.lastFrame;
+    info = "frame id " + (state.lastActionId || "?") +
+      (frame.type ? " · " + frame.type : "") +
+      (frame.count != null ? " · " + frame.count + " choices on the wire" : "");
+    if (!state.lastChoices.length && frame.keys && frame.keys.length) {
+      info += " · " + frame.keys.join(",");
+    }
+    if (!state.lastChoices.length && !frame.question) {
+      info += " · host hides the question (colors only)";
+    }
+  }
+  ui.frameInfo.textContent = info;
+
   ui.log.innerHTML = "";
   for (var i = state.history.length - 1; i >= 0; i--) {
     var item = el("div", "k-log-item");
@@ -1863,6 +2397,7 @@ function paintSettings() {
   if (!ui.highlight) return;
   ui.highlight.checked = state.settings.highlight;
   ui.bubbleToggle.checked = state.settings.bubble;
+  if (ui.deck) ui.deck.checked = state.settings.autoDeck;
 }
 
 function applyVisibility() {

@@ -54,28 +54,41 @@ function apiGet(path) {
   });
 }
 
+/* polls, surveys and open-ended blocks have no single right tile — tapping
+   all of them (a confidence poll flags every choice correct) is wrong */
+function isNonScoredType(type) {
+  return /^(survey|word_cloud|open_ended|brainstorming|scale|nps|feedback|multiple_select_poll|content)$/.test(
+    String(type || "").toLowerCase()
+  );
+}
+
 function parseQuiz(raw) {
   if (!raw || typeof raw !== "object") throw new Error("empty quiz");
   var questions = Array.isArray(raw.questions) ? raw.questions : [];
   var parsed = [];
   for (var i = 0; i < questions.length; i++) {
     var q = questions[i] || {};
+    var type = String(q.type || q.questionType || "quiz");
+    if (isNonScoredType(type)) continue;
     var choices = Array.isArray(q.choices) ? q.choices : [];
     var list = [];
     for (var c = 0; c < choices.length; c++) {
       var choice = choices[c] || {};
       var answer = choice.answer != null ? choice.answer : choice.text;
       if (answer == null || !String(answer).trim()) continue;
-      list.push({ answer: String(answer), correct: choice.correct === true });
+      list.push({ answer: htmlToText(String(answer)).trim(), correct: choice.correct === true });
     }
     if (!list.length) continue;
+    var correct = list.filter(function (x) { return x.correct; });
+    /* a deck question with every choice correct is a poll in disguise */
+    if (!correct.length || correct.length === list.length) continue;
     parsed.push({
       index: parsed.length + 1,
-      question: String(q.question != null ? q.question : ""),
-      type: String(q.type || q.questionType || "quiz"),
+      question: htmlToText(String(q.question != null ? q.question : "")).trim(),
+      type: type,
       time: Number(q.time || 0),
       choices: list,
-      answer: list.filter(function (x) { return x.correct; }).map(function (x) { return x.answer; }).join(" / ")
+      answer: correct.map(function (x) { return x.answer; }).join(" / ")
     });
   }
   return {
@@ -145,14 +158,16 @@ function searchQuizzes(query) {
    frame arrives without the correct flag. */
 function answerFromQuiz(questionText) {
   if (!state.quiz) return "";
-  var target = norm(questionText);
+  var target = norm(htmlToText(questionText));
   if (!target) return "";
   for (var i = 0; i < state.quiz.questions.length; i++) {
     var q = state.quiz.questions[i];
+    if (!q.answer) continue;
     if (norm(q.question) === target) return q.answer;
   }
   for (var j = 0; j < state.quiz.questions.length; j++) {
     var other = state.quiz.questions[j];
+    if (!other.answer) continue;
     if (target && norm(other.question).indexOf(target) !== -1) return other.answer;
   }
   return "";

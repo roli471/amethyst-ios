@@ -134,6 +134,8 @@ function buildUi() {
   qCard.appendChild(el("div", "k-label", "answer"));
   ui.answer = el("div", "k-answer", "—");
   qCard.appendChild(ui.answer);
+  ui.frameInfo = el("div", "k-muted", "");
+  qCard.appendChild(ui.frameInfo);
   live.appendChild(qCard);
 
   ui.answerBtn = el("button", "k-btn primary", "Tap the answer");
@@ -203,6 +205,14 @@ function buildUi() {
   hlLabel.appendChild(ui.highlight);
   settings.appendChild(hlLabel);
 
+  var deckLabel = el("label", "k-toggle");
+  deckLabel.appendChild(el("span", null, "Read deck from solo link"));
+  ui.deck = document.createElement("input");
+  ui.deck.type = "checkbox";
+  ui.deck.className = "k-switch";
+  deckLabel.appendChild(ui.deck);
+  settings.appendChild(deckLabel);
+
   var bubbleLabel = el("label", "k-toggle");
   bubbleLabel.appendChild(el("span", null, "Show bubble"));
   ui.bubbleToggle = document.createElement("input");
@@ -271,6 +281,11 @@ function wireUi() {
     state.settings.highlight = ui.highlight.checked;
     saveSettings();
     if (state.settings.highlight) highlightAnswer();
+  });
+  ui.deck.addEventListener("change", function () {
+    state.settings.autoDeck = ui.deck.checked;
+    saveSettings();
+    if (state.settings.autoDeck) ensureDeckForQuestion();
   });
   ui.bubbleToggle.addEventListener("change", function () {
     state.settings.bubble = ui.bubbleToggle.checked;
@@ -463,6 +478,21 @@ function paintLive() {
   ui.auto.checked = state.settings.auto;
   ui.delay.value = String(state.settings.delay);
 
+  var info = "";
+  if (state.lastFrame) {
+    var frame = state.lastFrame;
+    info = "frame id " + (state.lastActionId || "?") +
+      (frame.type ? " · " + frame.type : "") +
+      (frame.count != null ? " · " + frame.count + " choices on the wire" : "");
+    if (!state.lastChoices.length && frame.keys && frame.keys.length) {
+      info += " · " + frame.keys.join(",");
+    }
+    if (!state.lastChoices.length && !frame.question) {
+      info += " · host hides the question (colors only)";
+    }
+  }
+  ui.frameInfo.textContent = info;
+
   ui.log.innerHTML = "";
   for (var i = state.history.length - 1; i >= 0; i--) {
     var item = el("div", "k-log-item");
@@ -513,6 +543,7 @@ function paintSettings() {
   if (!ui.highlight) return;
   ui.highlight.checked = state.settings.highlight;
   ui.bubbleToggle.checked = state.settings.bubble;
+  if (ui.deck) ui.deck.checked = state.settings.autoDeck;
 }
 
 function applyVisibility() {

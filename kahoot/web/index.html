@@ -29,13 +29,13 @@
 
 <main class="wrap">
   <section class="hero">
-    <span class="eyebrow"><i></i> v0.3.0 · live answer key · no server</span>
+    <span class="eyebrow"><i></i> v0.4.0 · live answer key · no server</span>
     <h1>Every question.<br><span class="accent">The right tile.</span></h1>
     <p class="lead">
-      A panel for <b>kahoot.it</b> that reads the player's own socket frames — the ones
-      that already carry the choices and the correct flag — shows the answer, rings the
-      tile and can tap it for you. Plus a browser for any public quiz on
-      <code class="inline">create.kahoot.it</code>.
+      A panel for <b>kahoot.it</b> that reads the player's own socket frames and, when a
+      frame is thin, the board on screen plus the public quiz deck. It shows the answer,
+      rings the right tile and can tap it for you — in class games and self-paced solo
+      links. Plus a browser for any public quiz on <code class="inline">create.kahoot.it</code>.
     </p>
     <div class="hero-actions">
       <a class="btn primary" href="#install">Install it</a>
@@ -45,7 +45,7 @@
     <div class="hero-stats">
       <div><strong>0</strong><span>servers</span></div>
       <div><strong>0</strong><span>proxies</span></div>
-      <div><strong>~65 KB</strong><span>one injector</span></div>
+      <div><strong>~76 KB</strong><span>one injector</span></div>
       <div><strong>2 s</strong><span>to answer</span></div>
     </div>
   </section>
@@ -94,6 +94,23 @@
       </article>
 
       <article class="card">
+        <span class="badge on">ios · no safari plugin</span>
+        <h3>Amethyst app</h3>
+        <p>The same injector inside a small browser. One IPA for both sites, or a
+        Kahoot-only IPA if ANTON is not your thing.</p>
+        <ol class="steps">
+          <li>Sideload <b>Kahoot-ios.ipa</b> with AltStore, Sideloadly or TrollStore.</li>
+          <li>Open the app — it boots straight to kahoot.it.</li>
+          <li>Join a game; the gem appears bottom-right.</li>
+          <li>Tap the title bar 5× for the panel if the gem is hidden.</li>
+        </ol>
+        <div class="row" style="margin-top:12px">
+          <a class="btn sm primary" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/Kahoot-ios.ipa">Kahoot IPA</a>
+          <a class="btn sm" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa">ANTON + Kahoot IPA</a>
+        </div>
+      </article>
+
+      <article class="card">
         <span class="badge">desktop</span>
         <h3>Chrome / Edge extension</h3>
         <p>Automatic on every page, no per-load tap.</p>
@@ -132,7 +149,7 @@
         <a href="dist/amethyst-kahoot.user.js" style="color:var(--accent)">amethyst-kahoot.user.js</a>,
         set the shortcut's <b>Receive</b> to <b>Web Pages</b> only, then run it from
         <b>Share</b> on the kahoot.it tab. Add <b>Show Result</b> and it prints
-        <code class="inline">amethyst-kahoot 0.3.0 ready</code>. Probe:
+        <code class="inline">amethyst-kahoot 0.4.0 ready</code>. Probe:
         <a href="dist/kahoot-probe.js" style="color:var(--accent)">kahoot-probe.js</a> (1 KB).
       </p>
     </div>
@@ -146,14 +163,18 @@
     <article class="card">
       <p>
         The player opens a CometD socket to <code class="inline">kahoot.it/cometd/&lt;pin&gt;/&lt;session&gt;</code>.
-        The question rides in <code class="inline">data.content</code> as a JSON <em>string</em>, and
-        <code class="inline">choices[]</code> carries <code class="inline">correct: true</code> on the right one.
-        Amethyst wraps the constructor before the app's bundle runs, parses the double-encoded
-        payload, matches the correct answer to its <code class="inline">answer-N</code> tile and rings it.
-        Tapping goes through React's own handler because the player ignores synthetic clicks
-        (<code class="inline">e.isTrusted</code>), and a redux fallback reads the live game block when the
-        script was injected after the socket already existed. Multi-select questions tap every
-        right tile and press Submit.
+        The question rides in <code class="inline">data.content</code> as a JSON <em>string</em>. When the host
+        shows answers on player devices, <code class="inline">choices[]</code> carries
+        <code class="inline">correct: true</code> on the right one and the panel is instant — including frames
+        that carry the choices without a title. When the host hides the choices, the panel still names the
+        question and reads the board; a self-paced solo link (<code class="inline">?quizId=…</code>) also
+        fetches its own public deck so every question resolves by title. Amethyst wraps the socket
+        constructor before the app's bundle runs, decodes the double-encoded payload, matches the correct
+        answer to its <code class="inline">answer-N</code> tile and rings it. Tapping goes through React's own
+        handler because the player ignores synthetic clicks (<code class="inline">e.isTrusted</code>), and a
+        redux fallback reads the live game block when the script was injected after the socket already
+        existed. Multi-select questions tap every right tile and press Submit. Surveys and polls are shown
+        but never tapped — every choice is flagged correct on the wire.
       </p>
     </article>
   </section>
