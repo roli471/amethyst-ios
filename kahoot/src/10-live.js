@@ -300,7 +300,9 @@ function ingestFrame(text) {
   state.lastPacketAt = Date.now();
   if (rich) state.lastFrame = rich;
   if (!found.length) {
-    if (rich && rich.index != null && !state.lastQuestion) {
+    var newBlock = rich && rich.index != null &&
+      (state.lastIndex == null || String(rich.index) !== String(state.lastIndex));
+    if (rich && rich.index != null && (newBlock || !state.lastQuestion)) {
       /* the host hides the question from the player: all the socket has is
          the game-block index — still show that a question is running */
       applyQuestion({
