@@ -7,7 +7,7 @@ function panelCss() {
     ".k-root{position:fixed;inset:0;pointer-events:none;z-index:2147483646;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}",
     ".k-shell{position:fixed;pointer-events:auto;width:min(94vw,var(--kw,340px));height:min(86vh,var(--kh,430px));right:16px;bottom:16px;display:flex;flex-direction:column;background:#0c0912;color:#f2eef8;border:1px solid #2a2140;border-radius:16px;box-shadow:0 18px 60px rgba(0,0,0,.55);overflow:hidden}",
     ".k-shell[hidden]{display:none}",
-    ".k-head{display:flex;align-items:center;gap:8px;padding:10px 12px;background:linear-gradient(180deg,#1a1230,#120c1f);border-bottom:1px solid #2a2140;cursor:grab;user-select:none}",
+    ".k-head{display:flex;align-items:center;gap:8px;padding:10px 12px;background:linear-gradient(180deg,#1a1230,#120c1f);border-bottom:1px solid #2a2140;cursor:grab;user-select:none;touch-action:none}",
     ".k-gem{width:22px;height:22px;display:grid;place-items:center;border-radius:7px;background:rgba(177,140,255,.16);border:1px solid rgba(177,140,255,.4);color:#b18cff;font-size:13px}",
     ".k-name{font-size:12px;font-weight:700;letter-spacing:.08em}",
     ".k-sub{font-size:9px;color:#8d84a3;letter-spacing:.06em}",
@@ -331,21 +331,25 @@ function dragBubble() {
     originLeft = rect.left;
     originTop = rect.top;
     ui.bubble.style.cursor = "grabbing";
+    event.preventDefault();
     try {
       ui.bubble.setPointerCapture(event.pointerId);
     } catch (e) {}
   });
 
-  ui.bubble.addEventListener("pointermove", function (event) {
+  /* Move and release are bound to the window: pointer capture sends the
+     events to the bubble, but on iOS Safari the capture is unreliable and a
+     drag that leaves the 46px circle would freeze mid-air. */
+  window.addEventListener("pointermove", function (event) {
     if (!dragging) return;
     var dx = event.clientX - startX;
     var dy = event.clientY - startY;
     if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
     ui.bubble.style.left = clamp(originLeft + dx, 4, window.innerWidth - 52) + "px";
     ui.bubble.style.top = clamp(originTop + dy, 4, window.innerHeight - 52) + "px";
-  });
+  }, true);
 
-  ui.bubble.addEventListener("pointerup", function () {
+  window.addEventListener("pointerup", function () {
     if (!dragging) return;
     dragging = false;
     ui.bubble.style.cursor = "grab";
@@ -355,12 +359,12 @@ function dragBubble() {
       return;
     }
     togglePanel();
-  });
+  }, true);
 
-  ui.bubble.addEventListener("pointercancel", function () {
+  window.addEventListener("pointercancel", function () {
     dragging = false;
     ui.bubble.style.cursor = "grab";
-  });
+  }, true);
 }
 
 function restoreBubble() {
@@ -381,8 +385,9 @@ function dragPanel() {
   var startY = 0;
   var originLeft = 0;
   var originTop = 0;
+  var head = ui.shell.querySelector(".k-head");
 
-  ui.shell.querySelector(".k-head").addEventListener("pointerdown", function (event) {
+  head.addEventListener("pointerdown", function (event) {
     if (event.target.closest(".k-icon")) return;
     var rect = ui.shell.getBoundingClientRect();
     dragging = true;
@@ -394,25 +399,29 @@ function dragPanel() {
     ui.shell.style.top = rect.top + "px";
     ui.shell.style.right = "auto";
     ui.shell.style.bottom = "auto";
-    try {
-      ui.shell.setPointerCapture(event.pointerId);
-    } catch (e) {}
+    event.preventDefault();
   });
 
-  ui.shell.querySelector(".k-head").addEventListener("pointermove", function (event) {
+  /* Bound to the window, not the head: the pointer leaves a 340px bar on the
+     first fast swipe and the drag used to die there. */
+  window.addEventListener("pointermove", function (event) {
     if (!dragging) return;
     var left = clamp(originLeft + event.clientX - startX, 4, window.innerWidth - 80);
     var top = clamp(originTop + event.clientY - startY, 4, window.innerHeight - 60);
     ui.shell.style.left = left + "px";
     ui.shell.style.top = top + "px";
-  });
+  }, true);
 
-  ui.shell.querySelector(".k-head").addEventListener("pointerup", function () {
+  window.addEventListener("pointerup", function () {
     if (!dragging) return;
     dragging = false;
     var rect = ui.shell.getBoundingClientRect();
     storeSet(POS_KEY, JSON.stringify({ left: rect.left, top: rect.top }));
-  });
+  }, true);
+
+  window.addEventListener("pointercancel", function () {
+    dragging = false;
+  }, true);
 }
 
 function resizePanel(width, height) {
@@ -436,9 +445,12 @@ function paintTabs() {
 
 function paintLive() {
   if (!ui.socket) return;
-  ui.socket.textContent = state.socketUrl ? "connected" : "waiting for the game";
-  ui.dot.classList.toggle("on", !!state.socketUrl);
-  ui.frames.textContent = state.frames + " frames · " + state.history.length + " questions";
+  ui.socket.textContent = state.socketUrl
+    ? "connected"
+    : (state.frames ? "frames arriving" : "waiting for the game");
+  ui.dot.classList.toggle("on", !!state.socketUrl || state.frames > 0);
+  ui.frames.textContent = state.frames + " frames · " + state.history.length + " questions" +
+    (state.answerSource && state.answerSource !== "socket" ? " · " + state.answerSource : "");
   ui.question.textContent = state.lastQuestion || "join a game to start";
   var correct = currentCorrect();
   ui.answer.textContent = correct.length

@@ -150,6 +150,92 @@ const liveHtml = `<!DOCTYPE html><html><head><title>kahoot</title></head><body>
   check("answer tile tapped", tapped === 1, String(tapped));
   check("answered state recorded", api.state.answered === "4", api.state.answered);
 
+  /* the player no longer sends `question`: the text rides in `title`, and the
+     tiles carry a shape glyph before the answer span */
+  const realHtml = `<!DOCTYPE html><html><body><main>
+    <div data-functional-selector="question-title">Which planet is the Red Planet?</div>
+    <button data-functional-selector="question-choice-0"><span class="glyph">▲</span><span data-functional-selector="question-choice-text-0">Venus</span></button>
+    <button data-functional-selector="question-choice-1"><span class="glyph">◆</span><span data-functional-selector="question-choice-text-1">Mars</span></button>
+    <button data-functional-selector="question-choice-2"><span class="glyph">●</span><span data-functional-selector="question-choice-text-2">Jupiter</span></button>
+    <button data-functional-selector="question-choice-3"><span class="glyph">■</span><span data-functional-selector="question-choice-text-3">Mercury</span></button>
+  </main></body></html>`;
+  const dom2 = makeDom(realHtml);
+  const w2 = dom2.window;
+  const Fake2 = installFakeSocket(w2);
+  w2.eval(bundle);
+  await new Promise((r) => setTimeout(r, 60));
+  const api2 = w2.__amethystKahoot;
+  const socket2 = new w2.WebSocket("wss://kahoot.it/cometd/123456/abcdef");
+  socket2.emit("message", JSON.stringify([
+    { channel: "/service/player", data: { id: 45, content: {
+      title: "Which planet is the Red Planet?",
+      gameBlockIndex: 1,
+      choices: [
+        { answer: "Venus", correct: false },
+        { answer: "Mars", correct: true },
+        { answer: "Jupiter", correct: false },
+        { answer: "Mercury", correct: false }
+      ]
+    } } }
+  ]));
+  check("title-keyed frame parsed", api2.state.lastQuestion === "Which planet is the Red Planet?", api2.state.lastQuestion);
+  check("title-keyed answer resolved", api2.current().answer === "Mars", api2.current().answer);
+
+  let marsTap = 0;
+  w2.document.querySelector('[data-functional-selector="question-choice-text-1"]')
+    .closest("button").addEventListener("click", () => { marsTap++; });
+  api2.click("Mars");
+  check("glyph tile tapped by text", marsTap === 1, String(marsTap));
+
+  /* reveal frames only list the right indexes */
+  const revealHtml = `<!DOCTYPE html><html><body><main>
+    <button><span data-functional-selector="question-choice-text-0">Blue</span></button>
+    <button><span data-functional-selector="question-choice-text-1">Red</span></button>
+  </main></body></html>`;
+  const dom3 = makeDom(revealHtml);
+  const w3 = dom3.window;
+  installFakeSocket(w3);
+  w3.eval(bundle);
+  await new Promise((r) => setTimeout(r, 60));
+  const api3 = w3.__amethystKahoot;
+  const socket3 = new w3.WebSocket("wss://kahoot.it/cometd/123456/abcdef");
+  socket3.emit("message", JSON.stringify([
+    { channel: "/service/player", data: { id: 48, content: {
+      title: "What color is the sky on Mars?",
+      choices: [{ answer: "Blue" }, { answer: "Red" }],
+      correctChoices: [1]
+    } } }
+  ]));
+  check("reveal indexes resolve the answer", api3.current().answer === "Red", api3.current().answer);
+  check("reveal frame lights the tile",
+    w3.document.querySelector('[data-functional-selector="question-choice-text-1"]').closest("button").getAttribute("data-amethyst-correct") === "1",
+    "no marker");
+
+  /* a replay sends the question without the flag: the learned table answers */
+  const replayHtml = `<!DOCTYPE html><html><body><main>
+    <button><span data-functional-selector="question-choice-text-0">USA</span></button>
+    <button><span data-functional-selector="question-choice-text-1">Brazil</span></button>
+  </main></body></html>`;
+  const dom4 = makeDom(replayHtml);
+  const w4 = dom4.window;
+  installFakeSocket(w4);
+  w4.eval(bundle);
+  await new Promise((r) => setTimeout(r, 60));
+  const api4 = w4.__amethystKahoot;
+  api4.state.learned["what is the largest country in south america?"] = "Brazil";
+  const socket4 = new w4.WebSocket("wss://kahoot.it/cometd/123456/abcdef");
+  socket4.emit("message", JSON.stringify([
+    { channel: "/service/player", data: { id: 45, content: {
+      title: "What is the largest country in South America?",
+      choices: [{ answer: "USA" }, { answer: "Brazil" }]
+    } } }
+  ]));
+  check("flagless frame falls back to learned answers", api4.current().answer === "Brazil", api4.current().answer);
+  check("learned route reported", api4.state.answerSource === "learned", api4.state.answerSource);
+
+  w4.close();
+  w2.close();
+  w3.close();
   w.close();
 }
 

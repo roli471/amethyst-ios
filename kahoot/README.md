@@ -49,12 +49,23 @@ Outputs:
 
 ## How the live key works
 
-The player opens a CometD socket to
-`kahoot.it/cometd/<pin>/<session>`. Question frames carry `choices[]` with
-`correct: true` on the right one. The injector wraps `WebSocket` before the
-app's bundle runs, mirrors every message into the panel, matches the correct
-text against the rendered tiles and clicks the matching element — or just rings
-it, if you prefer to tap.
+The player opens a CometD connection to `kahoot.it/cometd/<pin>/<session>`.
+While a question is live its content carries `title` (the question text) and
+`choices[]`; the choice the player scores as right is flagged `correct: true`.
+The injector wraps `WebSocket` before the app's bundle runs, mirrors every
+message into the panel, matches the correct text against the rendered tiles and
+clicks the matching element — or just rings it, if you prefer to tap.
+
+- Both transports are hooked: the socket and, on networks that block it, the
+  CometD long-polling requests.
+- Every frame for a question is re-applied, not just the first: `GET_READY`
+  arrives before the tiles exist and `START_QUESTION` repeats the data once
+  they do.
+- Choices are matched by text with the tile's shape glyph stripped, because
+  the player shuffles the display order per participant.
+- Reveal frames (`correctChoices` indexes) are understood too, and a correct
+  answer seen once is kept locally so a replay of the same deck resolves even
+  if a later frame drops the flag.
 
 ## Files
 

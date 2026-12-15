@@ -137,7 +137,28 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
-          **Amethyst v3.3.1** — one IPA, two sites: ANTON and Kahoot. The Kahoot injector reads the player's own socket frames, shows the right tile and browses public quizzes.
+          **Amethyst v3.3.2** — one IPA, two sites: ANTON and Kahoot. The Kahoot injector reads the player's own socket frames, shows the right tile and browses public quizzes.
+
+          ### Fixes in 3.3.2
+          - Kahoot injector 0.2.0. The live key now reads the current player
+            payload: the question rides in `title` and the choices are
+            `{answer, correct}` objects, not a flat `question` string.
+          - The correct tile is highlighted and auto-tapped reliably. Every frame
+            for a question is re-applied instead of only the first — `GET_READY`
+            arrives before the tiles exist and `START_QUESTION` repeats the data
+            once they do — and the highlight retries on a 200 ms tick until the
+            tile appears. Disabled tiles are skipped.
+          - Both CometD transports are hooked: the `WebSocket` and the
+            long-polling `fetch`/`XHR` fallback, so frames arrive on networks
+            that block the socket. Blob and ArrayBuffer frames decode too.
+          - Reveal frames (`correctChoices` indexes) resolve the answer, tiles
+            match by text with the shape glyph stripped (the player shuffles the
+            display order), and a correct answer seen once is kept locally so a
+            replay of the same deck resolves even if a later frame drops the
+            flag.
+          - Panel and bubble drag fixed: pointer move/up bind to the window so a
+            fast swipe no longer freezes mid-drag, `touch-action:none` on the
+            title bar, and the saved position is restored on reload.
 
           ### New in 3.3.1
           - Kahoot panel bubble moved to the left edge and made draggable. The

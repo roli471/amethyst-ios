@@ -140,7 +140,8 @@
       data: {
         id: 45,
         content: {
-          question: item.question,
+          title: item.question,
+          gameBlockIndex: index,
           choices: item.choices.map(function (text, i) {
             return { answer: text, correct: i === item.correct };
           })

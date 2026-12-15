@@ -9,8 +9,8 @@
  * Source is split under src/ and stitched by tools/build.mjs.
  */
 
-var VERSION = "0.1.0";
-var BUILD_TAG = "amethyst-kahoot.0.1.0";
+var VERSION = "0.2.0";
+var BUILD_TAG = "amethyst-kahoot.0.2.0";
 
 if (window.__amethystKahootLoaded) {
   if (document.getElementById("amethyst-kahoot-host")) return;
@@ -24,6 +24,7 @@ var POS_KEY = "amethyst-kahoot-pos-v1";
 var BUBBLE_KEY = "amethyst-kahoot-bubble-v1";
 var OPEN_KEY = "amethyst-kahoot-open-v1";
 var SEEN_KEY = "amethyst-kahoot-seen-v1";
+var LEARN_KEY = "amethyst-kahoot-answers-v1";
 var QUIZ_API = "https://create.kahoot.it/rest/kahoots";
 
 var state = {
@@ -44,14 +45,20 @@ var state = {
   lastQuestion: "",
   lastChoices: [],
   answered: "",
+  highlighted: "",
+  markedEl: null,
+  questionSignature: "",
   questionAt: 0,
+  answerSource: "",
   history: [],
   /* quiz */
   quiz: null,
   quizError: "",
   quizBusy: false,
   quizMirror: "",
-  query: ""
+  query: "",
+  /* learned answers from earlier reveals, keyed by normalized question */
+  learned: {}
 };
 
 var host = null;
@@ -119,4 +126,15 @@ function saveSettings() {
 
 function isPlayerHost() {
   return /(^|\.)kahoot\.it$/.test(location.hostname);
+}
+
+/* The player app can open its CometD socket before DOMContentLoaded, and the
+   first question frame would be lost while the panel was still booting. The
+   functions below hoist, so the hook goes in at parse time; the panel fill-in
+   is guarded and happens on the next paint. */
+if (isPlayerHost()) {
+  try {
+    learnLoad();
+    hookSocket();
+  } catch (e) {}
 }
