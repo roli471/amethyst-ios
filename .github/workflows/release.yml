@@ -143,8 +143,6 @@ jobs:
           - Kahoot panel bubble moved to the left edge and made draggable. The
             bottom-right corner is where Kahoot keeps next/continue, so the
             bubble no longer parks on top of it; the spot is remembered.
-          - Live tab says "frames arriving" as soon as messages flow, even when
-            the socket URL does not match the pattern.
 
           ### New in 3.3.0
           - Kahoot in the same IPA: the wrapper bundles both injectors, each
