@@ -57,7 +57,7 @@ final class MainViewController: UIViewController {
     }
 
     /// resource name → hosts for the sites this build carries
-    static func injectors(in sites: [Site]) -> [(String, [String])] {
+    private static func injectors(in sites: [Site]) -> [(String, [String])] {
         sites.map { site in
             switch site {
             case .anton: return ("AntonCheat", Site.anton.hosts)
@@ -71,7 +71,7 @@ final class MainViewController: UIViewController {
     /// The build decides which sites it carries: the unified Amethyst IPA has
     /// both, the Kahoot IPA only Kahoot. Values come from Info.plist so the two
     /// targets share one view controller.
-    struct AppConfig {
+    private struct AppConfig {
         let sites: [Site]
         let defaultSite: Site
         let name: String
