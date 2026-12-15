@@ -42,7 +42,8 @@ Outputs:
   `chrome://extensions`, enable developer mode, **Load unpacked**, pick the
   folder with `manifest.json`.
 - **Bookmarklet:** copy `kahoot-bookmarklet.txt`, replace a bookmark's address
-  with it, tap it on the game tab.
+  with it, and tap it on the PIN / nickname screen before you join — the socket
+  hook has to be in place when the game connects.
 - **Shortcuts:** paste `dist/amethyst-kahoot.user.js` into **Run JavaScript on
   Webpage**, set Receive to **Web Pages** only, run from Share on the tab.
 
