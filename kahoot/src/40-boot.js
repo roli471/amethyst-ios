@@ -82,6 +82,8 @@ window.__amethystKahoot = {
     };
   },
   click: clickChoice,
+  tap: tapCorrect,
+  sync: syncStore,
   find: findChoiceElement,
   quiz: {
     load: loadQuiz,

@@ -1,16 +1,20 @@
 /*
  * AMETHYST KAHOOT — live answer key and quiz browser
  *
- * Hooks the player's WebSocket at document start, reads the question frames
- * (they carry the choices and the correct flag), matches the correct choice
- * against the on-screen tiles and can tap it. The quiz tab reads the public
+ * Hooks the player's WebSocket at document start and reads the CometD frames:
+ * the payload is double-encoded (`data.content` is a JSON string) and carries
+ * the question title plus `choices[]` with the `correct` flag. The right tile
+ * is highlighted and can be tapped through React's own handler, because the
+ * player drops synthetic clicks (`e.isTrusted`). A redux fallback reads the
+ * live game block straight from `features.gameSession` when a bookmarklet is
+ * injected after the socket exists. The quiz tab reads the public
  * create.kahoot.it REST API for any quiz UUID or link.
  *
  * Source is split under src/ and stitched by tools/build.mjs.
  */
 
-var VERSION = "0.2.0";
-var BUILD_TAG = "amethyst-kahoot.0.2.0";
+var VERSION = "0.3.0";
+var BUILD_TAG = "amethyst-kahoot.0.3.0";
 
 if (window.__amethystKahootLoaded) {
   if (document.getElementById("amethyst-kahoot-host")) return;
@@ -41,15 +45,26 @@ var state = {
   panelOpen: false,
   /* live */
   socketUrl: "",
+  sockets: 0,
   frames: 0,
+  lastAction: "",
+  lastActionId: 0,
+  lastPacketAt: 0,
   lastQuestion: "",
   lastChoices: [],
+  lastType: "",
+  lastIndex: null,
   answered: "",
+  answeredAt: 0,
+  answeredTries: 0,
+  tappedVia: "",
   highlighted: "",
-  markedEl: null,
+  markedEls: [],
   questionSignature: "",
+  questionKey: "",
   questionAt: 0,
   answerSource: "",
+  storeFound: false,
   history: [],
   /* quiz */
   quiz: null,

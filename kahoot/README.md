@@ -50,22 +50,30 @@ Outputs:
 ## How the live key works
 
 The player opens a CometD connection to `kahoot.it/cometd/<pin>/<session>`.
-While a question is live its content carries `title` (the question text) and
-`choices[]`; the choice the player scores as right is flagged `correct: true`.
-The injector wraps `WebSocket` before the app's bundle runs, mirrors every
-message into the panel, matches the correct text against the rendered tiles and
-clicks the matching element — or just rings it, if you prefer to tap.
+The Bayeux frame holds `{type, id, content}` where **`content` is a JSON
+string** — the question object is double-encoded inside it. That object carries
+`title` (the question text, often HTML) and `choices[]`; the choice the player
+scores as right is flagged `correct: true`. The injector wraps `WebSocket`
+before the app's bundle runs, parses the inner string, matches the correct
+answer to its `answer-<index>` tile and rings it.
 
+- Tapping goes through React's own `onClick` prop (`__reactProps$*`), because
+  the player drops synthetic clicks on production: every handler checks
+  `e.isTrusted`, so `el.click()` selects nothing.
 - Both transports are hooked: the socket and, on networks that block it, the
-  CometD long-polling requests.
+  CometD long-polling requests. Blob and ArrayBuffer frames decode too.
 - Every frame for a question is re-applied, not just the first: `GET_READY`
   arrives before the tiles exist and `START_QUESTION` repeats the data once
-  they do.
-- Choices are matched by text with the tile's shape glyph stripped, because
-  the player shuffles the display order per participant.
+  they do. A reduced repeat frame keeps the richer choice list.
+- The redux fallback reads `features.gameSession.gameBlockState.question`
+  straight from the page store. It covers bookmarklets injected after the
+  socket already exists, and it knows when the player already answered.
+- Choices are matched by their original `answer-N` index first, then by text
+  with the shape glyph stripped — the player shuffles the display order.
 - Reveal frames (`correctChoices` indexes) are understood too, and a correct
   answer seen once is kept locally so a replay of the same deck resolves even
   if a later frame drops the flag.
+- Multi-select questions tap every correct tile, then press Submit.
 
 ## Files
 

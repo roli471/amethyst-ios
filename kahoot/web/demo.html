@@ -135,17 +135,22 @@
       tiles[i].querySelector(".text").textContent = item.choices[i] || "—";
       tiles[i].style.outline = "none";
     }
+    /* the real player carries the question in data.content as a JSON *string*,
+       with the game-server id 2 (START_QUESTION) — not a plain object */
+    var content = JSON.stringify({
+      type: "quiz",
+      title: item.question,
+      gameBlockIndex: index,
+      choices: item.choices.map(function (text, i) {
+        return { answer: text, correct: i === item.correct };
+      })
+    });
     var frame = {
       channel: "/service/player",
       data: {
-        id: 45,
-        content: {
-          title: item.question,
-          gameBlockIndex: index,
-          choices: item.choices.map(function (text, i) {
-            return { answer: text, correct: i === item.correct };
-          })
-        }
+        id: 2,
+        type: 1,
+        content: content
       }
     };
     status.textContent = "frame received · " + item.choices.length + " choices";

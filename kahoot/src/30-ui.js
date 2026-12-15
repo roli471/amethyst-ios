@@ -265,7 +265,7 @@ function wireUi() {
   });
   ui.answerBtn.addEventListener("click", function () {
     var correct = currentCorrect();
-    if (correct.length === 1) clickChoice(correct[0].answer);
+    if (correct.length) tapCorrect();
   });
   ui.highlight.addEventListener("change", function () {
     state.settings.highlight = ui.highlight.checked;
@@ -445,10 +445,10 @@ function paintTabs() {
 
 function paintLive() {
   if (!ui.socket) return;
-  ui.socket.textContent = state.socketUrl
-    ? "connected"
+  ui.socket.textContent = state.sockets
+    ? (state.lastAction || "connected")
     : (state.frames ? "frames arriving" : "waiting for the game");
-  ui.dot.classList.toggle("on", !!state.socketUrl || state.frames > 0);
+  ui.dot.classList.toggle("on", !!state.socketUrl || state.frames > 0 || state.storeFound);
   ui.frames.textContent = state.frames + " frames · " + state.history.length + " questions" +
     (state.answerSource && state.answerSource !== "socket" ? " · " + state.answerSource : "");
   ui.question.textContent = state.lastQuestion || "join a game to start";
@@ -456,8 +456,10 @@ function paintLive() {
   ui.answer.textContent = correct.length
     ? correct.map(function (c) { return c.answer; }).join(" / ")
     : "—";
-  ui.answerBtn.disabled = correct.length !== 1 || !!state.answered;
-  ui.answerBtn.textContent = state.answered ? "answered · " + state.answered : "Tap the answer";
+  ui.answerBtn.disabled = !correct.length || !!state.answered;
+  ui.answerBtn.textContent = state.answered
+    ? "answered · " + state.answered
+    : (correct.length > 1 ? "Tap " + correct.length + " answers" : "Tap the answer");
   ui.auto.checked = state.settings.auto;
   ui.delay.value = String(state.settings.delay);
 

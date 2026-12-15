@@ -137,7 +137,34 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
-          **Amethyst v3.3.2** — one IPA, two sites: ANTON and Kahoot. The Kahoot injector reads the player's own socket frames, shows the right tile and browses public quizzes.
+          **Amethyst v3.3.3** — one IPA, two sites: ANTON and Kahoot. The Kahoot injector reads the player's own socket frames, shows the right tile and browses public quizzes.
+
+          ### Fixes in 3.3.3
+          - Kahoot injector 0.3.0. The live key finally reads the real player
+            payload: the question object is double-encoded, carried inside
+            `data.content` as a JSON **string**. The previous build scanned the
+            Bayeux envelope and never opened that string, which is why the panel
+            stayed empty while frames were arriving.
+          - Tapping works on production. The player drops synthetic clicks —
+            every answer handler checks `e.isTrusted`, so `el.click()` selected
+            nothing. The tap now calls React's own `onClick` prop through
+            `__reactProps$*`, which is trusted code.
+          - Redux fallback. When the script lands after the socket already
+            exists (a bookmarklet fired mid-game), the live block is read
+            straight from `features.gameSession.gameBlockState.question`,
+            flags included. It also notices when you answered yourself and
+            keeps auto out of the way.
+          - Tile matching goes by the original `answer-N` index first, then by
+            text with the shape glyph stripped. HTML entities in titles are
+            decoded for display.
+          - A reduced repeat frame no longer overwrites the full choice list.
+            `GET_READY` carries every choice; a later `START_QUESTION` with only
+            the right one kept its index and text.
+          - Multi-select questions tap every right tile and press Submit.
+          - Highlight gets a ring plus a check mark through a shadow-DOM style
+            tag, redrawn every tick until the tile appears.
+          - iPad/iPhone userscript path: the IPA rebuild carries the same
+            0.3.0 injector.
 
           ### Fixes in 3.3.2
           - Kahoot injector 0.2.0. The live key now reads the current player

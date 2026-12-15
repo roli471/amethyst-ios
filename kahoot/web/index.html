@@ -29,7 +29,7 @@
 
 <main class="wrap">
   <section class="hero">
-    <span class="eyebrow"><i></i> v0.2.0 · live answer key · no server</span>
+    <span class="eyebrow"><i></i> v0.3.0 · live answer key · no server</span>
     <h1>Every question.<br><span class="accent">The right tile.</span></h1>
     <p class="lead">
       A panel for <b>kahoot.it</b> that reads the player's own socket frames — the ones
@@ -45,7 +45,7 @@
     <div class="hero-stats">
       <div><strong>0</strong><span>servers</span></div>
       <div><strong>0</strong><span>proxies</span></div>
-      <div><strong>~49 KB</strong><span>one injector</span></div>
+      <div><strong>~65 KB</strong><span>one injector</span></div>
       <div><strong>2 s</strong><span>to answer</span></div>
     </div>
   </section>
@@ -116,7 +116,7 @@
           <li>Copy the bookmarklet below.</li>
           <li>Bookmark <b>kahoot.it</b>, then edit the bookmark.</li>
           <li>Replace the address with the bookmarklet.</li>
-          <li>Open the bookmark on the PIN / nickname screen, <b>before</b> you join — the socket hook has to be in place when the game connects.</li>
+          <li>Open the bookmark on the PIN / nickname screen, <b>before</b> you join — the socket hook catches every frame from the first one. Fired mid-game it still works: the redux fallback reads the current question straight from the page.</li>
         </ol>
         <div class="row" style="margin-top:12px">
           <button class="btn sm primary" id="copy-bm">Copy bookmarklet</button>
@@ -132,7 +132,7 @@
         <a href="dist/amethyst-kahoot.user.js" style="color:var(--accent)">amethyst-kahoot.user.js</a>,
         set the shortcut's <b>Receive</b> to <b>Web Pages</b> only, then run it from
         <b>Share</b> on the kahoot.it tab. Add <b>Show Result</b> and it prints
-        <code class="inline">amethyst-kahoot 0.2.0 ready</code>. Probe:
+        <code class="inline">amethyst-kahoot 0.3.0 ready</code>. Probe:
         <a href="dist/kahoot-probe.js" style="color:var(--accent)">kahoot-probe.js</a> (1 KB).
       </p>
     </div>
@@ -146,10 +146,14 @@
     <article class="card">
       <p>
         The player opens a CometD socket to <code class="inline">kahoot.it/cometd/&lt;pin&gt;/&lt;session&gt;</code>.
-        Question frames carry <code class="inline">choices[]</code> with <code class="inline">correct: true</code>
-        on the right one. Amethyst wraps the constructor before the app's bundle runs, mirrors
-        every message into the panel, matches the correct text against the rendered tiles and
-        clicks the matching element — or just rings it, if you prefer to tap.
+        The question rides in <code class="inline">data.content</code> as a JSON <em>string</em>, and
+        <code class="inline">choices[]</code> carries <code class="inline">correct: true</code> on the right one.
+        Amethyst wraps the constructor before the app's bundle runs, parses the double-encoded
+        payload, matches the correct answer to its <code class="inline">answer-N</code> tile and rings it.
+        Tapping goes through React's own handler because the player ignores synthetic clicks
+        (<code class="inline">e.isTrusted</code>), and a redux fallback reads the live game block when the
+        script was injected after the socket already existed. Multi-select questions tap every
+        right tile and press Submit.
       </p>
     </article>
   </section>
