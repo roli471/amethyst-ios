@@ -206,7 +206,7 @@ function buildUi() {
   settings.appendChild(hlLabel);
 
   var deckLabel = el("label", "k-toggle");
-  deckLabel.appendChild(el("span", null, "Read deck from solo link"));
+  deckLabel.appendChild(el("span", null, "Read the quiz deck (answers)"));
   ui.deck = document.createElement("input");
   ui.deck.type = "checkbox";
   ui.deck.className = "k-switch";
@@ -490,6 +490,12 @@ function paintLive() {
     if (!state.lastChoices.length && !frame.question) {
       info += " · host hides the question (colors only)";
     }
+  }
+  if (state.quiz) {
+    var deckName = String(state.quiz.title || "deck");
+    if (deckName.length > 42) deckName = deckName.slice(0, 40) + "…";
+    info += (info ? " · " : "") + "deck: " + deckName +
+      " (" + state.quiz.count + ")";
   }
   ui.frameInfo.textContent = info;
 
