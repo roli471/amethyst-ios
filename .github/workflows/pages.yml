@@ -12,7 +12,9 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # Deploys queue instead of cancelling: a cancelled run can leave the deploy
+  # job without its github-pages artifact ("No artifacts named ...").
+  cancel-in-progress: false
 
 jobs:
   deploy:
