@@ -68,7 +68,9 @@ the correct answer to its `answer-<index>` tile and rings it.
   and resolves them against, in order: an answer learned in a previous reveal,
   the loaded deck, and — for self-paced solo links (`?quizId=<uuid>`) — the
   public deck fetched same-origin from `/rest/kahoots/<uuid>`. A live game's id
-  is sniffed from frames and session storage when the launch payload carries it.
+  is sniffed from frames and session storage when the launch payload carries it;
+  when it does not, the panel searches the public decks by the question text and
+  loads the first deck that contains that exact question.
 - A question with a deck question at the same `gameBlockIndex` is only answered
   from the deck when the deck's choices actually overlap the tiles, so slides
   and shuffled decks cannot shift the answer onto the wrong tile.
