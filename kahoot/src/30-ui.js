@@ -465,7 +465,8 @@ function paintLive() {
     : (state.frames ? "frames arriving" : "waiting for the game");
   ui.dot.classList.toggle("on", !!state.socketUrl || state.frames > 0 || state.storeFound);
   ui.frames.textContent = state.frames + " frames · " + state.history.length + " questions" +
-    (state.answerSource && state.answerSource !== "socket" ? " · " + state.answerSource : "");
+    (state.answerSource && state.answerSource !== "socket" ? " · " + state.answerSource : "") +
+    (state.socketAnswers ? " · " + state.socketAnswers + " sent" : "");
   ui.question.textContent = state.lastQuestion || "join a game to start";
   var correct = currentCorrect();
   ui.answer.textContent = correct.length
@@ -496,7 +497,16 @@ function paintLive() {
     if (deckName.length > 42) deckName = deckName.slice(0, 40) + "…";
     info += (info ? " · " : "") + "deck: " + deckName +
       " (" + state.quiz.count + ")";
+  } else if (state.lastQuestion) {
+    var liveBlock = poolBlockByQuestion(state.lastQuestion);
+    if (liveBlock && liveBlock.deckTitle) {
+      var liveName = liveBlock.deckTitle;
+      if (liveName.length > 42) liveName = liveName.slice(0, 40) + "…";
+      info += (info ? " · " : "") + "deck: " + liveName;
+    }
   }
+  if (state.tappedVia) info += (info ? " · " : "") + "via " + state.tappedVia;
+  if (state.lastType) info += (info ? " · " : "") + state.lastType;
   ui.frameInfo.textContent = info;
 
   ui.log.innerHTML = "";

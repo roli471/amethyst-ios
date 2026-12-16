@@ -9,7 +9,7 @@ Everything is local: **no proxy, no certificate, no server, no modified ANTON
 build.** The optional ghost link is the only network feature and it is off by
 default.
 
-**Version:** 3.3.4 · **Codename:** amethyst · **Injector:** ~268 KB
+**Version:** 3.3.5 · **Codename:** amethyst · **Injector:** ~268 KB
 
 **Web:** https://ropro15.github.io/anton-cheat/ · **IPA:** [latest release](https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa)
 
@@ -22,16 +22,37 @@ injectors; single-tap the title bar and pick **Open kahoot**. There is also a
 **Kahoot-only IPA** — `Kahoot-ios.ipa` — that boots straight to kahoot.it with
 only the Kahoot injector.
 
-The Kahoot panel reads the player's own socket frames (question + correct flag),
-rings the right tile and can tap it. When a host hides the choices, it keeps the
-question and resolves the tiles from the page and — on self-paced solo links —
-the public deck. Its Quiz tab browses any public quiz on create.kahoot.it.
+The Kahoot panel reads the player's own socket frames and resolves the right
+tile on live, self-paced and hidden-flag games. It highlights the tile and, with
+auto-answer on, publishes the answer on the player's own CometD socket
+(`/service/controller`, `gameBlockAnswer`) with a DOM tap mirror as fallback.
+Its Quiz tab browses any public quiz on create.kahoot.it.
 
 - Web: https://ropro15.github.io/anton-cheat/kahoot/
 - Download: `Kahoot-ios.ipa` or `AntonCheat-ios.ipa`
 - Source: `kahoot/` — `cd kahoot && npm install && node tools/build.mjs && node tools/test.mjs`
 - Downloads: `amethyst-kahoot.user.js`, `amethyst-kahoot-userscripts.zip`,
   `amethyst-kahoot-extension.zip`, `kahoot-bookmarklet.txt`, `kahoot-probe.js`.
+
+## What's new in v3.3.5
+
+- **Kahoot live highlight fixed (injector 0.5.0):** a live round sends the
+  answer flags on the lobby frame and repeats the choices without flags on
+  `GET_READY` / `START_QUESTION`; the flag-less repeat used to wipe the answer
+  and the highlight right after it appeared. Repeat frames now keep the known
+  flags and a derived answer is never overwritten.
+- **Kahoot live auto-answer fixed:** the panel publishes the player's own
+  `gameBlockAnswer` packet (server id 45) over the page's CometD socket —
+  single choice and multi-select — using the captured `clientId`, game PIN and
+  `questionIndex`. Nothing is sent on the `GET_READY` preview; one packet per
+  question after `START_QUESTION`.
+- **Reveal learning:** `REVEAL_ANSWER`'s `correctChoices` teaches a local
+  answer table, so a replay highlights and answers from what was already seen.
+- **Tests from a real live game:** recorded live frames (PIN 916240) now replay
+  in the jsdom suite: lobby → `GET_READY` → `START_QUESTION` → reveal → podium,
+  plus a multi-select reveal and replay.
+- **Still two IPAs:** `AntonCheat-ios.ipa` (ANTON + Kahoot) and
+  `Kahoot-ios.ipa` (Kahoot only), rebuilt at 3.3.5.
 
 ## What's new in v3.3.4
 

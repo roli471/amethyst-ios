@@ -145,6 +145,44 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
+          **Amethyst v3.3.5** — live Kahoot highlight and auto-answer fixed: answer packets now go out on the player's own CometD socket, and answers survive the flag-less `START_QUESTION` frame. The Kahoot injector is 0.5.0. Both IPAs: `AntonCheat-ios.ipa` (ANTON + Kahoot) and `Kahoot-ios.ipa` (Kahoot only).
+
+          ### Fixes in 3.3.5
+          - Kahoot injector 0.5.0. **Live highlight kept**: a real live round
+            sends the answer flags on the lobby frame (`firstGameBlockData.choices`)
+            and repeats the choices **without** flags on `GET_READY` /
+            `START_QUESTION`. The flag-less repeat used to replace the flagged
+            list and wipe the highlight a heartbeat after it appeared. Repeat
+            frames for the same block now keep every known flag, and title-only
+            frames keep their derived answer instead of relabelling it.
+          - **Live auto-answer actually sends**: tapping a DOM tile was never
+            enough on production. The panel now publishes the player's own
+            `gameBlockAnswer` (server id 45) over `/service/controller` —
+            `{type, choice, questionIndex}`, single choice and multi-select —
+            on the page's WebSocket (or a CometD POST on long-poll networks). It
+            captures `clientId` from the handshake or the page's outgoing sends,
+            the game PIN from frames, `questionIndex` from `GET_READY` and
+            advances the Bayeux message id past incoming ids.
+          - **No more dropped or early answers**: nothing is sent during the
+            `GET_READY` preview or before the lobby frame; `START_QUESTION`
+            opens the gate; `TIME_UP` / `REVEAL` close it. One packet per
+            question on the socket path, no duplicate DOM click behind it.
+          - **Blind preview blobs ignored**: `nextGameBlockData` (image preloads,
+            no title) was being read as the current block and filed under the
+            previous question's title. Skipped.
+          - **Reveal learning**: `REVEAL_ANSWER`'s `correctChoices` now teaches
+            the local answer table (single and multi-select), so a replay of
+            the same deck highlights and answers from the learned table before
+            any deck lookup; jumble orderings and polls are never learned.
+          - Choices are matched by original `answer-<n>` index and then by text
+            against the page's real selectors (`answer-N`, `question-choice-text-N`,
+            image answers by alt text); SVG icons and duplicated labels no
+            longer poison the text compare. The public-deck search probes a
+            pool of candidate decks and keeps them for later questions.
+          - Regression tests replay the recorded real live wire (PIN 916240,
+            Oct 2026): lobby → `GET_READY` → `START_QUESTION` → reveal → podium
+            and a multi-select replay.
+
           **Amethyst v3.3.4** — two IPAs now: `AntonCheat-ios.ipa` (ANTON + Kahoot) and `Kahoot-ios.ipa` (Kahoot only). The Kahoot injector is 0.4.0.
 
           ### Fixes in 3.3.4

@@ -119,6 +119,7 @@ function loadQuiz(uuid) {
   return apiGet("/" + encodeURIComponent(uuid))
     .then(function (raw) {
       state.quiz = parseQuiz(raw);
+      seedPoolFromQuiz(state.quiz);
       state.quizBusy = false;
       paintQuiz();
       return state.quiz;

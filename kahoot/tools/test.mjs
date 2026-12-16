@@ -395,7 +395,7 @@ const liveHtml = `<!DOCTYPE html><html><head><title>kahoot</title></head><body>
     .addEventListener("click", () => { taps++; });
   const socket = new w.WebSocket("wss://kahoot.it/cometd/123456/abcdef");
   /* question arrives while the tiles are still placeholders: no tile yet */
-  socket.emit("message", frame(1, {
+  socket.emit("message", frame(2, {
     type: "quiz",
     title: "What color is the sky?",
     choices: [{ answer: "Red", correct: false }, { answer: "Blue", correct: true }]
@@ -741,6 +741,158 @@ const liveHtml = `<!DOCTYPE html><html><head><title>kahoot</title></head><body>
   api.tap();
   check("blind deck tile tapped", taps === 1, String(taps));
   w.close();
+}
+
+/* 14. real live session wire (recorded 2026-10-15, PIN 916240): the lobby
+   frame flags Q1's answer, GET_READY/START_QUESTION repeat the choices without
+   the flag, auto-answer publishes on /service/controller (id 45), reveal
+   teaches the learned table, and the nil podium quizId is ignored. */
+{
+  const dir = new URL("./fixtures/live/", import.meta.url);
+  const load = (name) => JSON.parse(readFileSync(new URL(name, dir), "utf8"));
+  const envelope = (raw) => JSON.stringify([{ channel: raw.channel, data: raw.data, ext: raw.ext }]);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const html = `<!DOCTYPE html><html><head><title>kahoot</title></head><body>
+    <main>
+      <div data-functional-selector="question-block-title">Hauptstadt der Schweiz?</div>
+      <div data-functional-selector="answer-container">
+        <button data-functional-selector="answer-0"><span data-functional-selector="question-choice-text-0">Zürich</span></button>
+        <button data-functional-selector="answer-1"><span data-functional-selector="question-choice-text-1">Bern</span></button>
+        <button data-functional-selector="answer-2"><span data-functional-selector="question-choice-text-2">Genf</span></button>
+        <button data-functional-selector="answer-3"><span data-functional-selector="question-choice-text-3">Basel</span></button>
+      </div>
+    </main></body></html>`;
+  const dom = makeDom(html);
+  const w = dom.window;
+  installFakeSocket(w);
+  w.eval(bundle);
+  await sleep(60);
+  const api = w.__amethystKahoot;
+  api.state.settings.delay = 0;
+  const socket = new w.WebSocket("wss://kahoot.it/cometd/916240/abcdef");
+  const sent = [];
+  socket.send = (d) => sent.push(String(d));
+
+  const handshake = load("0001-raw-meta-handshake-msg.json");
+  socket.emit("message", JSON.stringify([Object.assign({ channel: "/meta/handshake", id: "1" }, handshake)]));
+  check("live handshake captures clientId", api.state.clientId === handshake.clientId, api.state.clientId);
+
+  socket.emit("message", envelope(load("0023-raw-service-player-9.json")));
+  check("live lobby frame names the question", api.state.lastQuestion === "Hauptstadt der Schweiz?", api.state.lastQuestion);
+  check("live lobby frame flags the answer", api.current().answer === "Bern", api.current().answer);
+  check("live lobby frame captures the PIN", api.state.gameId === "916240", api.state.gameId);
+  check("live lobby tile outlined",
+    w.document.querySelector('[data-functional-selector="answer-1"]').getAttribute("data-amethyst-correct") === "1",
+    "no marker");
+
+  socket.emit("message", envelope(load("0026-raw-service-player-1.json")));
+  check("flagless GET_READY keeps the answer", api.current().answer === "Bern", api.current().answer);
+  check("flagless GET_READY keeps the outline",
+    w.document.querySelector('[data-functional-selector="answer-1"]').getAttribute("data-amethyst-correct") === "1",
+    "marker lost");
+  check("GET_READY holds auto answer", api.state.accepting === false, String(api.state.accepting));
+  check("GET_READY records questionIndex", api.state.questionIndex === 0 && api.state.lastIndex === 0,
+    String(api.state.questionIndex) + "/" + String(api.state.lastIndex));
+  await sleep(300);
+  check("no answer published during GET_READY", sent.length === 0, sent.join("|"));
+
+  socket.emit("message", envelope(load("0029-raw-service-player-2.json")));
+  check("START_QUESTION opens answering", api.state.accepting === true, String(api.state.accepting));
+  await sleep(350);
+  check("exactly one socket answer published", sent.length === 1, String(sent.length));
+  let pkt = null;
+  try { pkt = JSON.parse(sent[0])[0]; } catch (e) {}
+  check("answer rides on /service/controller", !!pkt && pkt.channel === "/service/controller", sent[0] && sent[0].slice(0, 120));
+  check("answer packet is message id 45", !!pkt && pkt.data && pkt.data.id === 45 && pkt.data.type === "message",
+    pkt && JSON.stringify(pkt.data && pkt.data.id));
+  check("answer packet carries PIN, host, clientId",
+    !!pkt && pkt.data.gameid === "916240" && pkt.data.host === "kahoot.it" && pkt.clientId === handshake.clientId,
+    pkt && JSON.stringify({ g: pkt.data.gameid, h: pkt.data.host, c: pkt.clientId }));
+  let answer = null;
+  try { answer = JSON.parse(pkt.data.content); } catch (e) {}
+  check("answer packet picks choice 1 at questionIndex 0",
+    !!answer && answer.type === "quiz" && answer.choice === 1 && answer.questionIndex === 0,
+    JSON.stringify(answer));
+  check("socket answer recorded as the tap", api.state.tappedVia === "socket" && api.state.answered === "Bern",
+    api.state.tappedVia + "/" + api.state.answered);
+
+  socket.emit("message", envelope(load("0033-raw-service-player-8.json")));
+  check("reveal teaches the learned table", api.state.learned["hauptstadt der schweiz?"] === "Bern",
+    JSON.stringify(api.state.learned));
+
+  socket.emit("message", envelope(load("0109-raw-service-player-13.json")));
+  check("nil podium quizId is ignored", api.state.deckUuid === "", api.state.deckUuid);
+  w.close();
+}
+
+/* 15. real multi-select wire: flagless frames stay unanswered until the reveal
+   teaches them, then a replay highlights both tiles and publishes both wire
+   indexes as a multiple_select_quiz choice array. */
+{
+  const dir = new URL("./fixtures/live/", import.meta.url);
+  const load = (name) => JSON.parse(readFileSync(new URL(name, dir), "utf8"));
+  const envelope = (raw) => JSON.stringify([{ channel: raw.channel, data: raw.data, ext: raw.ext }]);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const html = `<!DOCTYPE html><html><head><title>kahoot</title></head><body>
+    <main>
+      <div data-functional-selector="question-block-title">Welche sind primzahlen</div>
+      <div data-functional-selector="answer-container">
+        <button data-functional-selector="answer-0"><span data-functional-selector="question-choice-text-0">2</span></button>
+        <button data-functional-selector="answer-1"><span data-functional-selector="question-choice-text-1">4</span></button>
+        <button data-functional-selector="answer-2"><span data-functional-selector="question-choice-text-2">5</span></button>
+        <button data-functional-selector="answer-3"><span data-functional-selector="question-choice-text-3">9</span></button>
+      </div>
+    </main></body></html>`;
+  const handshake = load("0001-raw-meta-handshake-msg.json");
+
+  const boot = async (learned) => {
+    const dom = makeDom(html);
+    const w = dom.window;
+    installFakeSocket(w);
+    w.eval(bundle);
+    await sleep(60);
+    const api = w.__amethystKahoot;
+    api.state.settings.delay = 0;
+    if (learned) Object.assign(api.state.learned, learned);
+    const socket = new w.WebSocket("wss://kahoot.it/cometd/916240/abcdef");
+    const sent = [];
+    socket.send = (d) => sent.push(String(d));
+    socket.emit("message", JSON.stringify([Object.assign({ channel: "/meta/handshake", id: "1" }, handshake)]));
+    return { w, api, socket, sent };
+  };
+
+  const first = await boot(null);
+  first.socket.emit("message", envelope(load("0074-raw-service-player-1.json")));
+  first.socket.emit("message", envelope(load("0077-raw-service-player-2.json")));
+  await sleep(300);
+  check("flagless multi-select invents no answer", first.api.current().answer === "", first.api.current().answer);
+  check("flagless multi-select publishes nothing", first.sent.length === 0, first.sent.join("|"));
+  first.socket.emit("message", envelope(load("0081-raw-service-player-8.json")));
+  check("multi-select reveal teaches both answers", first.api.state.learned["welche sind primzahlen"] === "2 / 5",
+    JSON.stringify(first.api.state.learned));
+  first.w.close();
+
+  const replay = await boot({ "welche sind primzahlen": "2 / 5" });
+  replay.socket.emit("message", envelope(load("0074-raw-service-player-1.json")));
+  check("learned multi-select answer resolves", replay.api.current().answer === "2 / 5", replay.api.current().answer);
+  check("learned multi-select outlines both tiles",
+    replay.w.document.querySelector('[data-functional-selector="answer-0"]').getAttribute("data-amethyst-correct") === "1" &&
+    replay.w.document.querySelector('[data-functional-selector="answer-2"]').getAttribute("data-amethyst-correct") === "1" &&
+    replay.w.document.querySelector('[data-functional-selector="answer-1"]').getAttribute("data-amethyst-correct") !== "1",
+    "tile markers wrong");
+  replay.socket.emit("message", envelope(load("0077-raw-service-player-2.json")));
+  await sleep(350);
+  let packet = null;
+  try { packet = JSON.parse(replay.sent[0])[0]; } catch (e) {}
+  let content = null;
+  try { content = JSON.parse(packet.data.content); } catch (e) {}
+  check("multi-select publishes both wire indexes",
+    !!content && content.type === "multiple_select_quiz" &&
+    Array.isArray(content.choice) && content.choice.join(",") === "0,2",
+    JSON.stringify(content));
+  check("multi-select records the answer", replay.api.state.answered === "2 / 5" && replay.api.state.tappedVia === "socket",
+    replay.api.state.answered + "/" + replay.api.state.tappedVia);
+  replay.w.close();
 }
 
 console.log(failures ? `\n${failures} failure(s)` : "\nall checks passed");

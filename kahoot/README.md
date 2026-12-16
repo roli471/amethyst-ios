@@ -79,20 +79,35 @@ the correct answer to its `answer-<index>` tile and rings it.
 - Tapping goes through React's own `onClick` prop (`__reactProps$*`), because
   the player drops synthetic clicks on production: every handler checks
   `e.isTrusted`, so `el.click()` selects nothing.
-- Both transports are hooked: the socket and, on networks that block it, the
-  CometD long-polling requests. Blob and ArrayBuffer frames decode too.
 - Every frame for a question is re-applied, not just the first: `GET_READY`
   arrives before the tiles exist and `START_QUESTION` repeats the data once
-  they do. A reduced repeat frame keeps the richer choice list.
+  they do. A repeat frame never drops a flag that is already known: the live
+  wire flags the answer on the lobby frame (`firstGameBlockData.choices`) and
+  then repeats the choices without flags on `GET_READY` / `START_QUESTION`.
+- Auto-answer publishes the player's own answer packet on CometD:
+  `[{channel:"/service/controller", data:{gameid, type:"message", host, id:45,
+  content:"{\"type\",\"choice\",\"questionIndex\"}"}, clientId}]` on the open
+  socket (or a POST to `/cometd` when the socket is on long-polling). The
+  client id comes from the handshake reply or the page's own outgoing sends;
+  the PIN from `data.gameid`; `questionIndex` from `GET_READY`; message ids
+  advance past incoming ids. Nothing is sent during the preview or before the
+  lobby frame; one packet per question. A DOM tap through React's `onClick`
+  prop is the fallback when no socket is reachable.
+- Both transports are hooked: the socket and, on networks that block it, the
+  CometD long-polling requests. Blob and ArrayBuffer frames decode too. The
+  same payload seen through several paths is applied once.
 - The redux fallback reads `features.gameSession.gameBlockState.question`
   straight from the page store. It covers bookmarklets injected after the
   socket already exists, and it knows when the player already answered.
 - Choices are matched by their original `answer-N` index first, then by text
   with the shape glyph stripped — the player shuffles the display order.
-- Reveal frames (`correctChoices` indexes) are understood too, and a correct
-  answer seen once is kept locally so a replay of the same deck resolves even
-  if a later frame drops the flag.
-- Multi-select questions tap every correct tile, then press Submit.
+- Reveal frames (`correctChoices` indexes) teach a local answer table (single
+  and multi-select); a replay of the same deck highlights and answers from it
+  even though every live question frame after the lobby is flag-less. Jumble
+  orderings and polls are never learned.
+- Multi-select questions publish the array of correct wire indexes as
+  `multiple_select_quiz` (or tap every correct tile and press Submit as the
+  DOM fallback).
 
 ## Files
 

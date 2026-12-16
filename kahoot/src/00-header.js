@@ -13,8 +13,8 @@
  * Source is split under src/ and stitched by tools/build.mjs.
  */
 
-var VERSION = "0.4.0";
-var BUILD_TAG = "amethyst-kahoot.0.4.0";
+var VERSION = "0.5.0";
+var BUILD_TAG = "amethyst-kahoot.0.5.0";
 
 if (window.__amethystKahootLoaded) {
   if (document.getElementById("amethyst-kahoot-host")) return;
@@ -35,6 +35,7 @@ var state = {
   settings: {
     auto: true,
     autoDeck: true,
+    autoSocket: true,
     delay: 400,
     highlight: true,
     bubble: true,
@@ -47,6 +48,15 @@ var state = {
   /* live */
   socketUrl: "",
   sockets: 0,
+  ws: null,
+  clientId: "",
+  gameId: "",
+  msgId: 0,
+  socketAnswers: 0,
+  socketAnswerAt: 0,
+  accepting: null,
+  acceptingAt: 0,
+  revealAt: 0,
   frames: 0,
   lastAction: "",
   lastActionId: 0,
@@ -54,7 +64,9 @@ var state = {
   lastQuestion: "",
   lastChoices: [],
   lastType: "",
+  questionIndex: null,
   lastIndex: null,
+  deckPool: [],
   answered: "",
   answeredAt: 0,
   answeredTries: 0,

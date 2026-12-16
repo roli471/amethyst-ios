@@ -21,8 +21,8 @@
  * Source is split under src/ and stitched by tools/build.mjs.
  */
 
-var VERSION = "0.4.0";
-var BUILD_TAG = "amethyst-kahoot.0.4.0";
+var VERSION = "0.5.0";
+var BUILD_TAG = "amethyst-kahoot.0.5.0";
 
 if (window.__amethystKahootLoaded) {
   if (document.getElementById("amethyst-kahoot-host")) return;
@@ -43,6 +43,7 @@ var state = {
   settings: {
     auto: true,
     autoDeck: true,
+    autoSocket: true,
     delay: 400,
     highlight: true,
     bubble: true,
@@ -55,6 +56,15 @@ var state = {
   /* live */
   socketUrl: "",
   sockets: 0,
+  ws: null,
+  clientId: "",
+  gameId: "",
+  msgId: 0,
+  socketAnswers: 0,
+  socketAnswerAt: 0,
+  accepting: null,
+  acceptingAt: 0,
+  revealAt: 0,
   frames: 0,
   lastAction: "",
   lastActionId: 0,
@@ -62,7 +72,9 @@ var state = {
   lastQuestion: "",
   lastChoices: [],
   lastType: "",
+  questionIndex: null,
   lastIndex: null,
+  deckPool: [],
   answered: "",
   answeredAt: 0,
   answeredTries: 0,
@@ -355,8 +367,14 @@ function collectQuestions(node, out, depth) {
   /* A live frame can name the question before the choice list is attached
      (host hides the question but shows the tiles), can carry the tiles with no
      title, or can carry only the title. Keep all three: a choice-only frame
-     still has the correct flags and is enough to light and tap the tile. */
-  if (question || choices.length) {
+     still has the correct flags and is enough to light and tap the tile.
+     A preview blob (`nextGameBlockData`) has image preloads and no title — it
+     is not the current block. */
+  var usable = false;
+  for (var u = 0; u < choices.length; u++) {
+    if (norm(choices[u].answer)) { usable = true; break; }
+  }
+  if (question || usable) {
     var marked = choices;
     var indexes = correctIndexes(node);
     if (indexes && choices.length) {
@@ -375,13 +393,14 @@ function collectQuestions(node, out, depth) {
       question: question,
       choices: marked,
       type: node.type || node.gameBlockType || "",
-      index: typeof node.gameBlockIndex === "number" ? node.gameBlockIndex : null
+      index: typeof node.gameBlockIndex === "number" ? node.gameBlockIndex : null,
+      questionIndex: typeof node.questionIndex === "number" ? node.questionIndex : null
     });
   }
 
   for (var key in node) {
     if (key === "choices" || key === "answers" || key === "answerChoices") continue;
-    if (key === "channel") continue;
+    if (key === "channel" || key === "nextGameBlockData") continue;
     collectQuestions(node[key], out, depth + 1);
   }
   return out;
@@ -403,6 +422,7 @@ function parseFrame(text) {
 var ACTION_NAMES = {
   1: "GET_READY",
   2: "START_QUESTION",
+  7: "TIME_UP",
   8: "REVEAL_ANSWER",
   9: "START_QUIZ",
   10: "RESET_CONTROLLER",
@@ -416,6 +436,49 @@ function noteAction(serverId) {
     state.lastActionId = serverId;
     state.lastAction = ACTION_NAMES[serverId] || ("id " + serverId);
     state.lastPacketAt = Date.now();
+    /* 1 = GET_READY (title preview, tiles not accepting yet), 2 = START_QUESTION
+       (the clock runs, answers accepted), 7/8/13 = block is over */
+    if (serverId === 1) {
+      if (state.accepting !== false) state.acceptingAt = Date.now();
+      state.accepting = false;
+    } else if (serverId === 2) {
+      if (state.accepting !== true) state.acceptingAt = Date.now();
+      state.accepting = true;
+    } else if (serverId === 7 || serverId === 8 || serverId === 13) {
+      state.accepting = false;
+      state.acceptingAt = Date.now();
+      if (serverId === 8) state.revealAt = Date.now();
+    }
+  }
+}
+
+/* The reveal frame names the right choice by its wire index
+   (`correctChoices: [1]`). Bank it so a restart of the same deck answers
+   straight from the socket without a deck lookup. */
+function noteReveal(data) {
+  if (!data || data.id !== 8) return;
+  var content = data.content;
+  if (typeof content === "string") {
+    try {
+      content = JSON.parse(content);
+    } catch (e) {
+      return;
+    }
+  }
+  if (!content || typeof content !== "object") return;
+  /* jumble's correctChoices is an ordering of tiles, not "these are right";
+     poll/survey has no right answer */
+  if (/jumble|poll|survey|open_ended|word_cloud/i.test(String(content.type || state.lastType || ""))) return;
+  var idx = correctIndexes(content);
+  if (!idx || !idx.length || !state.lastChoices.length || !state.lastQuestion) return;
+  var names = [];
+  for (var i = 0; i < idx.length; i++) {
+    var choice = state.lastChoices[idx[i]];
+    if (choice && choice.answer) names.push(choice.answer);
+  }
+  if (names.length) {
+    learnAnswer(state.lastQuestion, names.join(" / "));
+    dlog("learned from reveal", names.join(" / "));
   }
 }
 
@@ -437,6 +500,7 @@ function sniffQuizId(text) {
   var m = text.match(/"(?:quizId|kahootId|quizUuid|kahootUuid)"\s*:\s*"([^"]{16,64})"/i);
   if (!m) return;
   if (!UUID_RE.test(m[1])) return;
+  if (/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(m[1])) return;
   if (m[1] === state.deckUuid) return;
   state.deckUuid = m[1];
   deckTried = "";
@@ -454,9 +518,20 @@ function ingestFrame(text) {
     for (var f = 0; f < frames.length; f++) {
       var frame = frames[f];
       if (!frame || typeof frame !== "object") continue;
+      /* the handshake reply names this client; the player channel frames name
+         the PIN (`gameid`) — both are needed to publish an answer back */
+      if (frame.clientId) state.clientId = String(frame.clientId);
+      /* incoming acks/publishes advance the message counter so our own
+         published ids never collide with one the client already used */
+      if (frame.id != null) {
+        var seenId = parseInt(String(frame.id), 10);
+        if (isFinite(seenId) && seenId > state.msgId) state.msgId = seenId;
+      }
       if (frame.data && typeof frame.data === "object") {
+        if (frame.data.gameid) state.gameId = String(frame.data.gameid);
         noteAction(frame.data.id);
         if (!rich) rich = surveyFrame(frame.data);
+        noteReveal(frame.data);
         /* the payload rides in data.content as a JSON string */
         collectQuestions(frame.data.content, found, 0);
         collectQuestions(frame.data, found, 0);
@@ -485,8 +560,18 @@ function ingestFrame(text) {
     paintLive();
     return [];
   }
-  for (var q = 0; q < found.length; q++) {
-    applyQuestion(found[q], "socket");
+  /* the same payload is reachable three ways (data.content as a string, the
+     parsed content, the whole envelope): apply each block once so a flag
+     derived on the first pass is not mistaken for a socket flag on the second */
+  var appliedKeys = {};
+  for (var a = 0; a < found.length; a++) {
+    var fq = found[a];
+    /* key before applyQuestion: it fills question.choices in place, which
+       would make the copies from the same frame look different */
+    var fqKey = norm(fq.question) + "|" + fq.index + "|" + fq.type + "|" + fq.choices.length;
+    if (appliedKeys[fqKey]) continue;
+    appliedKeys[fqKey] = true;
+    applyQuestion(fq, "socket");
   }
   paintLive();
   return found;
@@ -617,7 +702,8 @@ function storeQuestion() {
     question: htmlToText(gb.gameBlockTitle || question.title || question.question || ""),
     choices: choices,
     type: gb.gameBlockType || "",
-    index: typeof gs.gameBlockIndex === "number" ? gs.gameBlockIndex : null,
+    index: typeof gs.questionNumber === "number" ? gs.questionNumber
+      : (typeof gs.gameBlockIndex === "number" ? gs.gameBlockIndex : null),
     count: Number(gb.currentQuestionAnswerCount) || 0,
     allowed: Number(gb.numberOfAnswersAllowed) || 1
   };
@@ -676,9 +762,10 @@ function harvestChoicesFromDom(questionText) {
     try {
       sel = el.getAttribute("data-functional-selector") || "";
     } catch (e2) {}
-    var index = null;
-    var m = sel.match(/answer-(\d+)$/);
-    if (m) index = Number(m[1]);
+    /* a wrapper (`answer-container`, `answer-list`) is not a tile */
+    if (/container|wrapper|list|grid|board/i.test(sel)) continue;
+    if (el.querySelector && el.querySelector('[data-functional-selector^="answer-"]')) continue;
+    var index = selectorAnswerIndex(el);
     var text = answerTextOf(el);
     var plain = htmlToText(text).trim();
     if (!plain) {
@@ -699,9 +786,12 @@ function harvestChoicesFromDom(questionText) {
 function domQuestionText() {
   var selectors = [
     '[data-functional-selector="question-title"]',
+    '[data-functional-selector="question-block-title"]',
     '[data-functional-selector="restricted-game-block-question-title"]',
     '[data-functional-selector^="block-title"]',
-    '[data-functional-selector^="question-type-heading"]'
+    '[data-functional-selector^="question-type-heading"]',
+    '[data-functional-selector*="question-title"]',
+    '[data-functional-selector*="block-title"]'
   ];
   for (var s = 0; s < selectors.length; s++) {
     try {
@@ -711,6 +801,18 @@ function domQuestionText() {
         if (text) return text;
       }
     } catch (e) {}
+  }
+  /* last resort: the player renders the question as the page's main heading */
+  var heads = [];
+  try {
+    heads = document.querySelectorAll('h1, h2, [role="heading"][aria-level="1"], [role="heading"][aria-level="2"]');
+  } catch (e2) {}
+  for (var h = 0; h < heads.length; h++) {
+    var head = heads[h];
+    if (!visible(head)) continue;
+    if (head.closest && head.closest("[data-amethyst-host]")) continue;
+    var t = htmlToText(head.textContent).trim();
+    if (t && t.length >= 3 && t.length < 400) return t;
   }
   return "";
 }
@@ -764,6 +866,8 @@ function loadDeckForSolo(uuid) {
   /* on kahoot.it the player already reads /rest/kahoots/<uuid> same-origin */
   return fetchJson("/rest/kahoots/" + encodeURIComponent(uuid) + "?checkValid=true").then(function (raw) {
     state.quiz = parseQuiz(raw);
+    if (!state.quiz.uuid) state.quiz.uuid = uuid;
+    seedPoolFromQuiz(state.quiz);
     paintQuiz();
     return state.quiz;
   });
@@ -812,68 +916,302 @@ function deckQuestionByTitle(question) {
   return null;
 }
 
-/* A live game whose host hides the answers still ships the question title.
-   The public deck search is open, so search it by the question text and load
-   the first deck that contains that exact question. One search per title. */
+/* A live game's question frame carries the title and the tiles but NOT which
+   tile is right (the `correct` flag only rides the lobby preview and the reveal
+   frame). Two things answer a live question then:
+   - learned: a reveal frame from an earlier round of the same deck names the
+     right index (`correctChoices: [n]`) and is banked by noteReveal()
+   - the public deck search: Kahoot's /rest/kahoots?query= index matches
+     question TEXT, so searching the question returns the deck that contains
+     it. Every probed deck is harvested into a pool, so later questions of the
+     same game usually resolve from cache with no extra request. */
 var deckSearchTried = {};
 var deckSearchBusy = false;
+var deckSearchQueued = "";
+var deckProbed = {};
+var deckPool = {};
+var deckKnown = {};
 
 function deckBase() {
   return isPlayerHost() ? "/rest/kahoots" : QUIZ_API;
 }
 
-function probeDeckList(uuids, at, target) {
-  if (at >= uuids.length) return null;
-  var url = deckBase() + "/" + encodeURIComponent(uuids[at]);
-  return fetchJson(url).then(function (raw) {
-    var deck = parseQuiz(raw);
-    for (var i = 0; i < deck.questions.length; i++) {
-      if (norm(deck.questions[i].question) === target) {
-        if (!deck.uuid) deck.uuid = uuids[at];
-        return deck;
-      }
+function poolAdd(block) {
+  if (!block || !block.normQ || !block.answer) return;
+  var list = deckPool[block.normQ] || (deckPool[block.normQ] = []);
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].uuid === block.uuid) return;
+  }
+  list.push(block);
+}
+
+/* split a raw /rest/kahoots/<uuid> file into searchable blocks, keeping the
+   original choice order (the order the wire would send) */
+function harvestRawDeck(uuid, raw) {
+  if (!raw || typeof raw !== "object") return null;
+  var key = uuid || raw.uuid || "";
+  if (key && deckKnown[key]) return deckKnown[key];
+  var questions = Array.isArray(raw.questions) ? raw.questions : [];
+  var blocks = [];
+  for (var i = 0; i < questions.length; i++) {
+    var q = questions[i] || {};
+    var question = htmlToText(q.question != null ? q.question : (q.title || "")).trim();
+    var normQ = norm(question);
+    if (!normQ) continue;
+    var rawChoices = Array.isArray(q.choices) ? q.choices : [];
+    var choices = [];
+    for (var c = 0; c < rawChoices.length; c++) {
+      var ch = rawChoices[c] || {};
+      var ans = htmlToText(ch.answer != null ? ch.answer : (ch.text != null ? ch.text : "")).trim();
+      if (!ans) continue;
+      choices.push({ answer: ans, correct: ch.correct === true });
     }
-    return probeDeckList(uuids, at + 1, target);
+    var right = [];
+    for (var j = 0; j < choices.length; j++) if (choices[j].correct) right.push(choices[j].answer);
+    var block = {
+      uuid: key,
+      deckTitle: htmlToText(raw.title || "").trim(),
+      question: question,
+      normQ: normQ,
+      choices: choices,
+      answer: right.join(" / "),
+      type: String(q.type || "quiz")
+    };
+    blocks.push(block);
+    poolAdd(block);
+  }
+  var parsed = { uuid: key, title: htmlToText(raw.title || "").trim(), count: blocks.length, questions: [] };
+  for (var b = 0; b < blocks.length; b++) {
+    parsed.questions.push({
+      question: blocks[b].question,
+      choices: blocks[b].choices,
+      answer: blocks[b].answer,
+      type: blocks[b].type
+    });
+  }
+  var deck = { uuid: key, title: parsed.title, parsed: parsed, blocks: blocks };
+  if (key) deckKnown[key] = deck;
+  return deck;
+}
+
+/* a deck parsed by the quiz tab (or by the solo loader) feeds the same pool */
+function seedPoolFromQuiz(quiz) {
+  if (!quiz || !Array.isArray(quiz.questions)) return;
+  var uuid = quiz.uuid || ("quiz-" + norm(quiz.title || "deck"));
+  for (var i = 0; i < quiz.questions.length; i++) {
+    var q = quiz.questions[i] || {};
+    var normQ = norm(q.question || "");
+    if (!normQ || !q.answer) continue;
+    var choices = [];
+    for (var c = 0; c < (q.choices || []).length; c++) {
+      var ch = q.choices[c] || {};
+      choices.push({ answer: ch.answer || "", correct: ch.correct === true });
+    }
+    poolAdd({
+      uuid: uuid,
+      deckTitle: quiz.title || "",
+      question: q.question || "",
+      normQ: normQ,
+      choices: choices,
+      answer: q.answer,
+      type: String(q.type || "quiz")
+    });
+  }
+}
+
+function poolBlockByQuestion(question) {
+  var target = norm(htmlToText(question));
+  var list = deckPool[target];
+  if (!list || !list.length) return null;
+  /* if the wire already delivered the tile texts, prefer the block whose
+     choice list matches them; otherwise take the first candidate */
+  var wire = [];
+  for (var w = 0; w < state.lastChoices.length; w++) {
+    if (state.lastChoices[w] && state.lastChoices[w].answer) wire.push(norm(state.lastChoices[w].answer));
+  }
+  if (wire.length) {
+    for (var i = 0; i < list.length; i++) {
+      var opts = list[i].choices;
+      if (opts.length !== wire.length) continue;
+      var same = true;
+      for (var c = 0; c < opts.length; c++) {
+        if (norm(opts[c].answer) !== wire[c]) { same = false; break; }
+      }
+      if (same) return list[i];
+    }
+    for (var j = 0; j < list.length; j++) {
+      var overlap = 0;
+      for (var x = 0; x < list[j].choices.length; x++) {
+        if (wire.indexOf(norm(list[j].choices[x].answer)) !== -1) overlap++;
+      }
+      if (overlap >= Math.min(2, wire.length)) return list[j];
+    }
+  }
+  return list[0];
+}
+
+function poolAnswer(question) {
+  var block = poolBlockByQuestion(question);
+  return block ? block.answer : "";
+}
+
+function probeDeck(uuid, target) {
+  if (!uuid) return Promise.resolve(false);
+  if (deckKnown[uuid]) {
+    var known = deckKnown[uuid];
+    if (target && poolHasExact(known, target)) return Promise.resolve(true);
+    if (!target) return Promise.resolve(true);
+    return Promise.resolve(false);
+  }
+  if (deckProbed[uuid]) return deckProbed[uuid];
+  var url = deckBase() + "/" + encodeURIComponent(uuid);
+  var job = fetchJson(url).then(function (raw) {
+    var deck = harvestRawDeck(uuid, raw);
+    return !!(target && deck && poolHasExact(deck, target));
   }).catch(function () {
+    deckProbed[uuid] = null;
+    return false;
+  });
+  deckProbed[uuid] = job;
+  return job;
+}
+
+function poolHasExact(deck, target) {
+  if (!deck || !deck.blocks) return false;
+  for (var i = 0; i < deck.blocks.length; i++) {
+    if (deck.blocks[i].normQ === target && deck.blocks[i].answer) return true;
+  }
+  return false;
+}
+
+function probeDeckList(uuids, at, target) {
+  if (at >= uuids.length) return Promise.resolve(false);
+  return probeDeck(uuids[at], target).then(function (hit) {
+    if (hit) return true;
     return probeDeckList(uuids, at + 1, target);
   });
 }
 
+function deckNotFound(hit) {
+  deckSearchBusy = false;
+  var queued = deckSearchQueued;
+  deckSearchQueued = "";
+  if (hit) {
+    var block = poolBlockByQuestion(state.lastQuestion);
+    var foundDeck = block && deckKnown[block.uuid];
+    if (foundDeck && foundDeck.parsed) {
+      if (!state.quiz) {
+        state.quiz = foundDeck.parsed;
+        paintQuiz();
+      }
+      if (!state.deckUuid) state.deckUuid = foundDeck.uuid;
+    }
+    dlog("deck found by search", block ? block.deckTitle : "");
+    resolveCurrentFromTables();
+    paintLive();
+  }
+  if (queued && queued !== state.lastQuestion) {
+    try { searchDeckForQuestion(queued); } catch (e) {}
+  }
+}
+
+/* shorter query for question titles the search index does not match verbatim */
+function searchKeywords(title) {
+  var words = htmlToText(title).replace(/[?!.:;,()"'\u2019\u201C\u201D]/g, " ").split(/\s+/);
+  var keep = [];
+  var stop = /^(the|a|an|of|to|in|on|for|is|are|was|were|what|which|who|whom|whose|how|why|when|where|does|do|did|this|that|these|those|and|or|with|from|by|at|as|be|it|its|you|your|can|could|would|should|if|than|then|there|their|they|them)$/i;
+  for (var i = 0; i < words.length && keep.length < 9; i++) {
+    var w = words[i].trim();
+    if (!w || w.length < 2) continue;
+    if (stop.test(w) && keep.length) continue;
+    keep.push(w);
+  }
+  return keep.join(" ");
+}
+
 function searchDeckForQuestion(question) {
-  if (state.quiz || deckSearchBusy) return;
   var title = htmlToText(question).trim();
   /* a placeholder from a frame that hid even the title is not searchable */
   if (!title || /^question \d*$/i.test(title) || title.length < 3) return;
   var target = norm(title);
-  if (deckSearchTried[target]) return;
-  deckSearchTried[target] = true;
-  deckSearchBusy = true;
-  var url = deckBase() + "?query=" + encodeURIComponent(htmlToText(question)) + "&limit=6";
-  var done = function (deck) {
-    deckSearchBusy = false;
-    if (!deck) return;
-    state.quiz = deck;
-    state.deckUuid = deck.uuid || state.deckUuid;
-    deckTried = deck.uuid || deckTried;
-    dlog("deck found by search", deck.title, deck.count);
-    resolveCurrentFromTables();
-    paintLive();
-  };
-  try {
-    fetchJson(url).then(function (res) {
-      var entities = res && Array.isArray(res.entities) ? res.entities
-        : Array.isArray(res) ? res : [];
-      var uuids = [];
-      for (var i = 0; i < entities.length && uuids.length < 6; i++) {
-        var card = entities[i] && entities[i].card ? entities[i].card : entities[i];
-        if (card && card.uuid) uuids.push(card.uuid);
-      }
-      if (!uuids.length) return done(null);
-      return probeDeckList(uuids, 0, target).then(done, function () { done(null); });
-    }, function () { done(null); });
-  } catch (e) {
-    deckSearchBusy = false;
+  if (state.quiz && state.quiz.questions) {
+    for (var qi = 0; qi < state.quiz.questions.length; qi++) {
+      if (norm(state.quiz.questions[qi].question) === target && state.quiz.questions[qi].answer) return;
+    }
   }
+  if (poolBlockByQuestion(title)) return;
+  if (deckSearchBusy) {
+    deckSearchQueued = title;
+    return;
+  }
+  var now = Date.now();
+  if (deckSearchTried[target] && now - deckSearchTried[target] < 60000) return;
+  deckSearchTried[target] = now;
+  deckSearchBusy = true;
+  var queries = [title];
+  var words = searchKeywords(title);
+  if (words && norm(words) !== target) queries.push(words);
+
+  var runQuery = function (qi) {
+    if (qi >= queries.length) return Promise.resolve(false);
+    try {
+      var url = deckBase() + "?query=" + encodeURIComponent(queries[qi]) + "&limit=8";
+      return fetchJson(url).then(function (res) {
+        var entities = res && Array.isArray(res.entities) ? res.entities
+          : (Array.isArray(res) ? res : []);
+        var uuids = [];
+        for (var i = 0; i < entities.length && uuids.length < 8; i++) {
+          var card = entities[i] && entities[i].card ? entities[i].card : entities[i];
+          if (card && card.uuid && uuids.indexOf(card.uuid) === -1) uuids.push(card.uuid);
+        }
+        if (!uuids.length) return runQuery(qi + 1);
+        return probeDeckList(uuids, 0, target).then(function (hit) {
+          if (hit) return true;
+          return runQuery(qi + 1);
+        });
+      }).catch(function () {
+        return runQuery(qi + 1);
+      });
+    } catch (e) {
+      /* fetch missing or blocked: fail quiet, the next frame retries */
+      return Promise.resolve(false);
+    }
+  };
+
+  var start = null;
+  try {
+    start = runQuery(0);
+  } catch (e2) {
+    start = Promise.resolve(false);
+  }
+  Promise.resolve(start).then(function (hit) {
+    deckNotFound(hit);
+  }, function () {
+    deckNotFound(false);
+  });
+}
+
+/* every candidate deck for this question from the pool; the text-indexed one
+   first, then index-aligned beds in already probed decks */
+function poolBlockByIndex() {
+  if (state.lastIndex == null || !state.lastChoices.length) return null;
+  var wire = [];
+  for (var w = 0; w < state.lastChoices.length; w++) {
+    if (state.lastChoices[w] && state.lastChoices[w].answer) wire.push(norm(state.lastChoices[w].answer));
+  }
+  if (wire.length < 2) return null;
+  for (var uuid in deckKnown) {
+    var deck = deckKnown[uuid];
+    if (!deck || !deck.blocks) continue;
+    var block = deck.blocks[state.lastIndex];
+    if (!block || !block.answer || block.choices.length !== wire.length) continue;
+    var hits = 0;
+    for (var c = 0; c < block.choices.length; c++) {
+      if (wire.indexOf(norm(block.choices[c].answer)) !== -1) hits++;
+    }
+    if (hits >= wire.length - 1) return block;
+  }
+  return null;
 }
 
 /* a self-paced game numbers its blocks; the deck file may include slides, so
@@ -895,48 +1233,56 @@ function deckAnswerByIndex() {
   return hits >= Math.min(2, state.lastChoices.length) ? q.answer : "";
 }
 
+function fillChoicesFromBlock(block) {
+  if (!block || !block.choices || !block.choices.length) return false;
+  var filled = [];
+  for (var f = 0; f < block.choices.length; f++) {
+    filled.push({
+      answer: block.choices[f].answer,
+      html: block.choices[f].answer,
+      correct: block.choices[f].correct === true,
+      index: f,
+      hasImage: false
+    });
+  }
+  if (!filled.some(function (c) { return c.correct; })) return false;
+  state.lastChoices = filled;
+  state.answerSource = "quiz";
+  dlog("blind deck fill", state.lastQuestion, block.answer);
+  paintLive();
+  highlightAnswer();
+  return true;
+}
+
 /* fill the current question from the deck / learned table without waiting for
    another frame (the deck arrives asynchronously) */
 function resolveCurrentFromTables() {
   if (!state.lastQuestion) return false;
-  if (state.lastChoices.some(function (c) { return c.correct; })) return false;
   if (isNonScoredType(state.lastType)) return false;
-
-  /* Host hides the answers: the frame has the title and the block index, but
-     no choices at all. The deck still has both, so take the choice list from
-     the deck (order matches the tiles while shuffle is off) and mark it. */
-  if (!state.lastChoices.length && state.quiz) {
-    var block = deckQuestionByTitle(state.lastQuestion) ||
-      (state.lastIndex != null ? state.quiz.questions[state.lastIndex] : null) ||
-      (state.lastIndex != null ? state.quiz.questions[state.lastIndex - 1] : null);
-    if (block && block.choices && block.choices.length) {
-      var filled = [];
-      for (var f = 0; f < block.choices.length; f++) {
-        filled.push({
-          answer: block.choices[f].answer,
-          html: block.choices[f].answer,
-          correct: block.choices[f].correct === true,
-          index: f,
-          hasImage: false
-        });
-      }
-      if (filled.some(function (c) { return c.correct; })) {
-        state.lastChoices = filled;
-        state.answerSource = "quiz";
-        dlog("blind deck fill", state.lastQuestion, block.answer);
-        paintLive();
-        highlightAnswer();
-        return true;
-      }
+  if (!state.lastChoices.length) {
+    /* title-only frame: the pool block (or the loaded deck) has the choices */
+    var blind = poolBlockByQuestion(state.lastQuestion) || poolBlockByIndex();
+    if (blind && fillChoicesFromBlock(blind)) return true;
+    if (state.quiz) {
+      var block = deckQuestionByTitle(state.lastQuestion) ||
+        (state.lastIndex != null ? state.quiz.questions[state.lastIndex] : null) ||
+        (state.lastIndex != null ? state.quiz.questions[state.lastIndex - 1] : null);
+      if (block && block.choices && fillChoicesFromBlock(block)) return true;
     }
   }
+  if (state.lastChoices.some(function (c) { return c.correct; })) return false;
 
-  var deck = answerFromQuiz(state.lastQuestion);
+  var answerText = poolAnswer(state.lastQuestion);
   var source = "quiz";
-  var answerText = deck;
+  if (!answerText) answerText = answerFromQuiz(state.lastQuestion);
+  if (!answerText) {
+    var byIndex = poolBlockByIndex();
+    if (byIndex && byIndex.answer) answerText = byIndex.answer;
+    if (answerText) source = "quiz-index";
+  }
   if (!answerText) {
     answerText = deckAnswerByIndex();
-    source = "quiz-index";
+    if (answerText) source = "quiz-index";
   }
   if (!answerText) {
     answerText = learnedAnswer(state.lastQuestion);
@@ -988,32 +1334,58 @@ function applyQuestion(question, source) {
   if (!question) return false;
   if (!question.choices) question.choices = [];
   if (!question.question && !question.choices.length) return false;
-  if (!question.question) question.question = "question " + (question.index != null ? question.index + 1 : "");
+  var hiddenTitle = !question.question;
+  if (hiddenTitle) question.question = "question " + (question.index != null ? question.index + 1 : "");
+  /* a placeholder is not a title: if the page already shows the real one take
+     it, otherwise leave the placeholder for domSnapshot to upgrade later */
+  if (hiddenTitle) {
+    var seenTitle = domQuestionText();
+    if (seenTitle) {
+      question.question = seenTitle;
+      hiddenTitle = false;
+    }
+  }
 
   var fresh = !sameQuestion(question.question, question.index);
+  var carried = false;
 
-  /* A repeat frame sometimes drops the distractors (`GET_READY` carries the
-     full set, the later `START_QUESTION` may repeat only the right one). Keep
-     the richest list: losing a distractor loses its `answer-N` index and the
-     tile match goes to the wrong tile. */
-  if (!fresh && state.lastChoices.length && question.choices.length < state.lastChoices.length) {
-    var merged = state.lastChoices.slice();
-    for (var m = 0; m < question.choices.length; m++) {
-      var incoming = question.choices[m];
-      var hit = -1;
-      for (var e = 0; e < merged.length; e++) {
-        if (norm(merged[e].answer) === norm(incoming.answer)) {
-          hit = e;
-          break;
+  /* A repeat frame for the same block (GET_READY -> START_QUESTION) repeats
+     the choices without the flags an earlier frame or a derivation already
+     found: the lobby frame carries `correct`, START_QUESTION does not, and a
+     deck lookup may fill them in between. Keep the richer list and every
+     known flag — losing them kills the highlight and the tap on the very next
+     frame. */
+  if (!fresh && state.lastChoices.length) {
+    if (!question.choices.length) {
+      question.choices = state.lastChoices.slice();
+    } else {
+      for (var qc = 0; qc < question.choices.length; qc++) {
+        var inc = question.choices[qc];
+        for (var pc = 0; pc < state.lastChoices.length; pc++) {
+          var prev = state.lastChoices[pc];
+          if (norm(prev.answer) === norm(inc.answer)) {
+            if (prev.correct) {
+              if (!inc.correct) carried = true;
+              inc.correct = true;
+            }
+            /* a reduced frame renumbers its one or two choices from 0: the
+               earlier full list knows the real answer-<n> index */
+            if (prev.index != null) inc.index = prev.index;
+            break;
+          }
         }
       }
-      if (hit === -1) merged.push(incoming);
-      else {
-        if (incoming.correct) merged[hit].correct = true;
-        if (incoming.index != null && merged[hit].index == null) merged[hit].index = incoming.index;
+      if (question.choices.length < state.lastChoices.length) {
+        for (var px = 0; px < state.lastChoices.length; px++) {
+          var old = state.lastChoices[px];
+          var exists = false;
+          for (var nx = 0; nx < question.choices.length; nx++) {
+            if (norm(question.choices[nx].answer) === norm(old.answer)) { exists = true; break; }
+          }
+          if (!exists) question.choices.push(old);
+        }
       }
     }
-    question.choices = merged;
   }
 
   /* surveys and polls have no right tile: every choice is flagged correct on
@@ -1062,12 +1434,29 @@ function applyQuestion(question, source) {
     }
   }
 
+  /* the pooled public deck for this question text */
+  if (!correct.length && question.choices.length) {
+    var pooled = poolAnswer(question.question);
+    if (pooled) {
+      for (var pd = 0; pd < question.choices.length; pd++) {
+        if (pooled.split(" / ").indexOf(question.choices[pd].answer) !== -1) {
+          question.choices[pd].correct = true;
+        }
+      }
+      correct = question.choices.filter(function (c) { return c.correct; });
+      if (correct.length) derived = "quiz";
+    }
+  }
+
   /* no deck loaded yet: a self-paced game carries its quizId in the URL, and
      a live game can be resolved by searching the public deck for the title */
-  if (!correct.length && !isNonScoredType(question.type)) {
+  if (!correct.length && !isNonScoredType(question.type) && !hiddenTitle) {
     ensureDeckForQuestion();
     searchDeckForQuestion(question.question);
   }
+  /* the answer came from a derivation the previous frame already reported:
+     keep naming that route instead of relabelling it `socket` */
+  if (carried && !derived) derived = state.answerSource;
 
   if (fresh || state.questionSignature !== questionSignature(question.question, question.choices)) {
     state.questionSignature = questionSignature(question.question, question.choices);
@@ -1083,16 +1472,28 @@ function applyQuestion(question, source) {
     state.questionAt = Date.now();
     state.questionKey = norm(question.question);
     state.lastIndex = question.index;
+    state.socketSent = "";
+    state.socketSentAt = 0;
+    state.socketAnswers = 0;
+    state.socketAnswerAt = 0;
+    /* the id 1 / id 2 gate for this very frame was just recorded by noteAction;
+       only drop a stale gate from an earlier block */
+    if (Date.now() - (state.acceptingAt || 0) > 500) {
+      state.accepting = null;
+      state.acceptingAt = 0;
+    }
+    state.tappedVia = "";
   } else if (!state.lastChoices.length) {
     state.questionAt = Date.now();
   }
+  if (question.questionIndex != null) state.questionIndex = question.questionIndex;
 
   state.lastQuestion = question.question;
   state.lastChoices = question.choices;
   state.lastType = question.type || "";
+  state.hiddenTitle = hiddenTitle;
   if (question.index != null) state.lastIndex = question.index;
   state.answerSource = derived || source || "";
-  state.tappedVia = "";
 
   if (correct.length === 1) learnAnswer(question.question, correct[0].answer);
 
@@ -1143,7 +1544,11 @@ function candidates() {
   var selectors = [
     '[data-functional-selector^="answer-"]',
     '[data-functional-selector^="question-choice"]',
+    '[data-functional-selector*="answer-card"]',
+    '[data-functional-selector*="answer-option"]',
+    '[data-functional-selector="answer-button"]',
     '[class*="answer"]',
+    '[class*="choice"]',
     "button",
     "label",
     '[role="button"]'
@@ -1170,7 +1575,8 @@ function clickable(el) {
     var cls = node.className && typeof node.className === "string" ? node.className : "";
     var sel = node.getAttribute ? node.getAttribute("data-functional-selector") : "";
     if (tag === "button" || tag === "label" || role === "button" ||
-      /answer|choice|tile/i.test(cls) || /^answer-|^question-choice/.test(sel || "")) {
+      /answer|choice|tile/i.test(cls) ||
+      (/^answer-|^question-choice/.test(sel || "") && !/^question-choice-text-/.test(sel || ""))) {
       return node;
     }
     node = node.parentElement;
@@ -1184,8 +1590,35 @@ function answerTextOf(el) {
   try {
     child = el.querySelector('[data-functional-selector*="choice-text"], [data-functional-selector*="-text"]');
   } catch (e) {}
+  if (!child) {
+    /* image answers: the alt text (or aria-label) is the answer text */
+    try {
+      var img = el.querySelector("img[alt]");
+      if (img && img.getAttribute("alt")) return img.getAttribute("alt");
+    } catch (e1) {}
+  }
   var node = child || el;
-  return String(node.innerText || node.textContent || "");
+  var out = String(node.innerText || node.textContent || "");
+  if (!norm(out)) {
+    try {
+      var aria = el.getAttribute ? el.getAttribute("aria-label") : "";
+      if (aria) out = aria;
+    } catch (e2) {}
+  }
+  return out;
+}
+
+/* every distinct clickable tile on screen, in DOM order */
+function tileCandidates() {
+  var list = candidates();
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var tile = clickable(list[i]);
+    if (!tile || out.indexOf(tile) !== -1) continue;
+    if (!visible(tile)) continue;
+    out.push(tile);
+  }
+  return out;
 }
 
 function textVariants(raw) {
@@ -1198,18 +1631,44 @@ function textVariants(raw) {
   return out;
 }
 
+function selectorAnswerIndex(el) {
+  if (!el || !el.getAttribute) return null;
+  var sel = el.getAttribute("data-functional-selector") || "";
+  var m = /^answer-(\d+)$/i.exec(sel) || /^question-choice-text-(\d+)$/i.exec(sel) ||
+    /-text-(\d+)$/i.exec(sel);
+  if (m) return Number(m[1]);
+  /* any `...-N` suffix on an answer selector */
+  m = /(?:answer|choice)[a-z-]*-(\d+)$/i.exec(sel);
+  if (m) return Number(m[1]);
+  return null;
+}
+
 function findChoiceByIndex(index) {
   if (index == null) return null;
-  var el = null;
-  try {
-    el = document.querySelector('[data-functional-selector="answer-' + index + '"]');
-  } catch (e) {}
-  if (!el) {
+  var tries = [
+    '[data-functional-selector="answer-' + index + '"]',
+    '[data-functional-selector="question-choice-text-' + index + '"]',
+    '[data-functional-selector$="-text-' + index + '"]'
+  ];
+  for (var t = 0; t < tries.length; t++) {
+    var el = null;
     try {
-      el = document.querySelector('[data-functional-selector$="-text-' + index + '"]');
-    } catch (e2) {}
+      el = document.querySelector(tries[t]);
+    } catch (e) {}
+    if (el && visible(el)) return clickable(el);
   }
-  if (el && visible(el)) return clickable(el);
+  /* the selector name itself carries the tile's index on newer builds */
+  var all = candidates();
+  for (var i = 0; i < all.length; i++) {
+    if (!visible(all[i])) continue;
+    if (selectorAnswerIndex(all[i]) === index) return clickable(all[i]);
+  }
+  /* last resort: the tiles are drawn in wire order — if the count matches and
+     the selector numbering is absent, use position */
+  if (state.lastChoices.length > 1) {
+    var tiles = tileCandidates();
+    if (tiles.length === state.lastChoices.length && tiles[index]) return tiles[index];
+  }
   return null;
 }
 
@@ -1229,7 +1688,8 @@ function findChoiceElement(answerText, index) {
     if (!letters) return byIndex;
     var variants0 = textVariants(raw0);
     for (var v0 = 0; v0 < variants0.length; v0++) {
-      if (variants0[v0] && (variants0[v0] === target0 || variants0[v0].indexOf(target0) !== -1)) {
+      if (variants0[v0] && (variants0[v0] === target0 || variants0[v0].indexOf(target0) !== -1 ||
+        (variants0[v0].length >= 3 && target0.indexOf(variants0[v0]) !== -1))) {
         return byIndex;
       }
     }
@@ -1245,17 +1705,29 @@ function findChoiceElement(answerText, index) {
     var variants = textVariants(answerTextOf(el));
     for (var v = 0; v < variants.length; v++) {
       var text = variants[v];
-      if (!text || text.length > 160) continue;
+      if (!text || text.length > 200) continue;
       if (text === target) {
         exact = el;
         break;
       }
-      if (!partial && text.indexOf(target) !== -1 &&
+      if (!partial && text.length >= 2 &&
+        (text.indexOf(target) !== -1 || target.indexOf(text) !== -1) &&
         (target.length > 2 || text.length <= 4)) {
         partial = el;
       }
     }
     if (exact) break;
+  }
+  if (!exact && !partial && list.length && state.lastChoices.length > 1) {
+    /* the tile text was not readable (icon answer, hidden label): if the
+       visible tiles line up with the wire list, the index names the tile */
+    var tiles = tileCandidates();
+    var numbered = 0;
+    for (var n = 0; n < tiles.length; n++) if (selectorAnswerIndex(tiles[n]) != null) numbered++;
+    if (!numbered && tiles.length === state.lastChoices.length && index != null) {
+      var picked = tiles[index];
+      if (picked) return picked;
+    }
   }
   return clickable(exact || partial);
 }
@@ -1301,6 +1773,7 @@ function highlightAnswer() {
   var any = false;
   for (var i = 0; i < correct.length; i++) {
     var el = findChoiceElement(correct[i].answer, correct[i].index);
+    if (!el && correct[i].index != null) el = findChoiceByIndex(correct[i].index);
     if (!el) continue;
     markChoice(el);
     any = true;
@@ -1315,7 +1788,7 @@ function highlightAnswer() {
    `e.isTrusted`, so `el.click()` updates nothing. React keeps its props on the
    element under `__reactProps$*`; calling the prop directly is trusted code
    and goes through. Fall back to a plain click for hosts/tests without React. */
-function reactProps(el) {
+function reactPropsAt(el) {
   if (!el) return null;
   var keys;
   try {
@@ -1335,12 +1808,25 @@ function reactProps(el) {
   return null;
 }
 
+/* the click handler may sit on the tile or on a wrapper a level above it */
+function reactProps(el) {
+  var node = el;
+  for (var i = 0; i < 5 && node; i++) {
+    var props = reactPropsAt(node);
+    if (props && (typeof props.onClick === "function" || typeof props.onChange === "function")) {
+      return props;
+    }
+    node = node.parentElement;
+  }
+  return reactPropsAt(el);
+}
+
 function fakeEvent(target) {
   return {
     isTrusted: true,
     target: target,
     currentTarget: target,
-    nativeEvent: {},
+    nativeEvent: { isTrusted: true },
     preventDefault: function () {},
     stopPropagation: function () {},
     persist: function () {}
@@ -1377,18 +1863,141 @@ function activateTile(el) {
         return "props-input";
       } catch (e4) {}
     }
+    try {
+      input.click();
+    } catch (e5) {}
   }
+  /* a real click event reaches React's delegated listener on the root */
+  try {
+    var ev = null;
+    if (typeof MouseEvent === "function") {
+      ev = new MouseEvent("click", { bubbles: true, cancelable: true, view: window, button: 0 });
+    }
+    if (ev && el.dispatchEvent) {
+      el.dispatchEvent(ev);
+      return "event";
+    }
+  } catch (e6) {}
   try {
     el.click();
     return "click";
-  } catch (e5) {}
+  } catch (e7) {}
   return "";
+}
+
+/* ---------- socket answer ----------
+   The player's own answer is not a DOM click: it is a CometD publish on
+   `/service/controller`, server id 45 (`gameBlockAnswer`), carrying
+   `{type, choice, questionIndex}` where `choice` is the index in the frame's
+   `choices[]` array (or an array of indexes for multi-select). Posting it on
+   the page's socket answers even when React drops a synthetic click. */
+function socketReady() {
+  var ws = state.ws;
+  if (!ws || !state.gameId || !state.clientId) return false;
+  if (typeof ws.send !== "function") return false;
+  try {
+    if (ws.readyState !== undefined && ws.readyState !== 1) return false;
+  } catch (e) {}
+  return true;
+}
+
+function sendAnswerPacket(packet) {
+  var body = JSON.stringify(packet);
+  /* the socket is the normal transport; CometD long-polling takes the same
+     Bayeux message array as a POST to the cometd endpoint */
+  try {
+    if (state.ws && typeof state.ws.send === "function" &&
+      (state.ws.readyState === undefined || state.ws.readyState === 1)) {
+      state.ws.send(body);
+      return "socket";
+    }
+  } catch (e) {}
+  var path = "/cometd";
+  try {
+    if (state.socketUrl) path = new URL(state.socketUrl, location.href).pathname || path;
+  } catch (e1) {}
+  try {
+    if (typeof XMLHttpRequest === "function") {
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", path, true);
+      xhr.withCredentials = true;
+      try { xhr.setRequestHeader("content-type", "application/json;charset=UTF-8"); } catch (e2) {}
+      xhr.send(body);
+      return "xhr";
+    }
+  } catch (e3) {}
+  try {
+    if (typeof fetch === "function") {
+      fetch(path, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json;charset=UTF-8" },
+        body: body
+      }).catch(function () {});
+      return "fetch";
+    }
+  } catch (e4) {}
+  return "";
+}
+
+function sendSocketAnswer(choice, type) {
+  if (!state.gameId || !state.clientId) return false;
+  var qIndex = state.questionIndex != null ? state.questionIndex : state.lastIndex;
+  if (qIndex == null) {
+    dlog("socket answer skipped: no questionIndex yet");
+    return false;
+  }
+  var content = {
+    type: type || state.lastType || "quiz",
+    choice: choice,
+    questionIndex: qIndex
+  };
+  state.msgId++;
+  var host = "kahoot.it";
+  try {
+    host = location.host || host;
+  } catch (e) {}
+  var packet = [{
+    id: String(state.msgId),
+    channel: "/service/controller",
+    data: {
+      gameid: state.gameId,
+      type: "message",
+      host: host,
+      id: 45,
+      content: JSON.stringify(content)
+    },
+    clientId: state.clientId,
+    ext: {}
+  }];
+  var via = sendAnswerPacket(packet);
+  if (!via) {
+    state.msgId--;
+    dlog("socket answer failed: no open transport");
+    return false;
+  }
+  state.socketAnswers++;
+  state.socketAnswerAt = Date.now();
+  dlog("socket answer", via, JSON.stringify(content));
+  return true;
+}
+
+function answerValues(correct) {
+  var out = [];
+  for (var i = 0; i < correct.length; i++) {
+    var idx = typeof correct[i].index === "number"
+      ? correct[i].index
+      : state.lastChoices.indexOf(correct[i]);
+    out.push(idx);
+  }
+  return out;
 }
 
 function submitMulti() {
   var button = null;
   try {
     button = document.querySelector('[data-functional-selector="multi-select-submit-button"]');
+    if (!button) button = document.querySelector('[data-functional-selector="multi-select-submit"]');
   } catch (e) {}
   if (!button) return false;
   var props = reactProps(button);
@@ -1409,38 +2018,79 @@ function isMultiSelect(type) {
   return type === "multiple_select_quiz" || type === "multiple_select_poll";
 }
 
+/* the socket answer by index only exists for these; jumble/pin/slider/open
+   ended carry different payloads and are left to the player */
+function isChoiceAnswerType(type) {
+  var t = String(type || "").toLowerCase();
+  if (!t) return true;
+  return /^(quiz|true_false|truefalse|multiple_select_quiz)$/.test(t);
+}
+
 function tapCorrect() {
   var correct = currentCorrect();
   if (!correct.length) return "";
-  /* Only act on a multi-select when every correct tile is on screen: a
-     half-pass would toggle the already-selected ones off on the retry. */
-  var tiles = [];
-  for (var i = 0; i < correct.length; i++) {
-    var el = findChoiceElement(correct[i].answer, correct[i].index);
-    if (!el) return "";
-    tiles.push(el);
+  var type = state.lastType || "";
+  if (!isChoiceAnswerType(type)) return "";
+  var multi = isMultiSelect(type);
+  var values = answerValues(correct);
+  var label = correct.map(function (c) { return c.answer; }).join(" / ") || ("#" + values.join(","));
+
+  /* 1 — the socket publish: the real answer path of the player */
+  var viaSocket = false;
+  if (state.settings.autoSocket !== false) {
+    viaSocket = multi
+      ? sendSocketAnswer(values, type || "multiple_select_quiz")
+      : sendSocketAnswer(values[0], type || "quiz");
   }
-  var tapped = [];
-  for (var t = 0; t < tiles.length; t++) {
-    if (!enabled(tiles[t])) return "";
-    var how = activateTile(tiles[t]);
-    if (!how) return "";
-    tapped.push(correct[t].answer || ("#" + correct[t].index));
-  }
-  if (isMultiSelect(state.lastType) || tapped.length > 1) {
-    /* React batches the toggle state; pressing Submit in the same tick reads
-       the old empty selection. Give the render a beat. */
-    setTimeout(function () {
-      try {
-        submitMulti();
-      } catch (e) {
-        dlog("submit error", String(e));
+
+  /* 2 — only when the socket publish did not happen: drive the tiles through
+     React's own handler. When the socket packet was sent, a DOM click would
+     make the app publish a second answer for the same block. */
+  var tapped = 0;
+  var how = "";
+  if (!viaSocket) {
+    var tiles = [];
+    for (var i = 0; i < correct.length; i++) {
+      var el = findChoiceElement(correct[i].answer, correct[i].index);
+      if (!el && correct[i].index != null) el = findChoiceByIndex(correct[i].index);
+      if (el) tiles.push(el);
+    }
+    var allReady = tiles.length === correct.length;
+    if (allReady) {
+      for (var r = 0; r < tiles.length; r++) {
+        if (!enabled(tiles[r])) {
+          allReady = false;
+          break;
+        }
       }
-    }, 260);
+    }
+    if (allReady) {
+      for (var t = 0; t < tiles.length; t++) {
+        var h = activateTile(tiles[t]);
+        if (h) {
+          tapped++;
+          how = h;
+        }
+      }
+      if (tapped === tiles.length && (multi || correct.length > 1)) {
+        /* React batches the toggle state; pressing Submit in the same tick reads
+           the old empty selection. Give the render a beat. */
+        setTimeout(function () {
+          try {
+            submitMulti();
+          } catch (e) {
+            dlog("submit error", String(e));
+          }
+        }, 260);
+      }
+    }
   }
-  state.answered = tapped.join(" / ");
+
+  if (!viaSocket && tapped !== correct.length) return "";
+  state.answered = label;
   state.answeredAt = Date.now();
-  dlog("answered", state.answered);
+  state.tappedVia = viaSocket ? "socket" : how;
+  dlog("answered", state.answered, state.tappedVia);
   paintLive();
   return state.answered;
 }
@@ -1485,6 +2135,12 @@ function domSnapshot() {
   if (!tiles.length) return false;
 
   var same = state.lastQuestion && norm(state.lastQuestion) === norm(title);
+  if (!same && state.lastQuestion && !state.hiddenTitle &&
+    !/^question \d*$/i.test(state.lastQuestion)) {
+    /* the socket already named this block's question; a stale or transitional
+       DOM heading does not get to overwrite it */
+    return false;
+  }
   if (same && state.lastChoices.some(function (c) { return c.correct; })) return false;
   if (same && state.lastChoices.length >= tiles.length) return false;
 
@@ -1499,18 +2155,32 @@ function domSnapshot() {
   return applyQuestion({
     question: title,
     choices: tiles,
-    type: "quiz",
-    index: null
+    type: state.lastType || "quiz",
+    index: state.lastIndex
   }, "dom");
 }
 
 function autoTick() {
   /* a loaded deck or a learned answer can resolve the question asynchronously */
-  if (!state.lastChoices.some(function (c) { return c.correct; })) {
+  var resolved = state.lastChoices.some(function (c) { return c.correct; });
+  if (!resolved) {
     ensureDeckForQuestion();
     domSnapshot();
     resolveCurrentFromTables();
-    if (state.lastQuestion && !state.quiz) searchDeckForQuestion(state.lastQuestion);
+    if (state.lastQuestion && !state.hiddenTitle) searchDeckForQuestion(state.lastQuestion);
+  }
+  /* a frame that hid even the title: the page still draws it — take the title
+     from the DOM and let the resolution tables run again */
+  if (!resolved && state.hiddenTitle) {
+    var shown = domQuestionText();
+    if (shown && !/^question \d*$/i.test(shown)) {
+      state.hiddenTitle = false;
+      state.lastQuestion = shown;
+      if (!state.lastChoices.length) state.lastChoices = harvestChoicesFromDom(shown);
+      searchDeckForQuestion(shown);
+      resolveCurrentFromTables();
+      paintLive();
+    }
   }
   syncStore();
   highlightAnswer();
@@ -1522,6 +2192,12 @@ function autoTick() {
   var correct = currentCorrect();
   if (!correct.length) return;
   if (!state.questionAt) return;
+  /* the countdown is not running yet (GET_READY preview), the lobby frame
+     before it, or the block is over (TIME_UP / REVEAL): answers sent now are
+     dropped on the floor */
+  if (state.accepting === false) return;
+  if (state.accepting == null && state.lastActionId === 9 && state.gameId) return;
+  if (state.revealAt && Date.now() - state.revealAt < 800) return;
 
   if (state.answered) {
     /* A tap can land before the client accepts answers and get dropped. The
@@ -1642,6 +2318,7 @@ function hookSocket() {
       state.sockets++;
       if (/cometd|kahoot/i.test(String(url)) || !state.socketUrl) {
         state.socketUrl = String(url);
+        state.ws = socket;
       }
       socket.addEventListener("message", function (event) {
         try {
@@ -1650,6 +2327,15 @@ function hookSocket() {
           dlog("frame error", String(e));
         }
       });
+      /* Late injection (bookmarklet, userscript manager): the handshake is long
+         gone, but the page's next connect/publish still names its clientId. */
+      try {
+        var nativeSend = socket.send;
+        socket.send = function (data) {
+          sniffOutgoing(data);
+          return nativeSend.call(socket, data);
+        };
+      } catch (eSend) {}
       paintLive();
     } catch (e2) {}
     return socket;
@@ -1663,6 +2349,25 @@ function hookSocket() {
   Patched.__amethystPatched = true;
   try {
     window.WebSocket = Patched;
+  } catch (e) {}
+}
+
+/* the page's own CometD sends carry the clientId the handshake handed it when
+   the injector arrived too late to see the handshake reply */
+function sniffOutgoing(data) {
+  var text = typeof data === "string" ? data : "";
+  if (!text) return;
+  try {
+    var packets = JSON.parse(text);
+    var list = Array.isArray(packets) ? packets : [packets];
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (!p || typeof p !== "object") continue;
+      if (p.clientId && !state.clientId) state.clientId = String(p.clientId);
+      if (p.data && typeof p.data === "object" && p.data.gameid && !state.gameId) {
+        state.gameId = String(p.data.gameid);
+      }
+    }
   } catch (e) {}
 }
 
@@ -1799,6 +2504,7 @@ function loadQuiz(uuid) {
   return apiGet("/" + encodeURIComponent(uuid))
     .then(function (raw) {
       state.quiz = parseQuiz(raw);
+      seedPoolFromQuiz(state.quiz);
       state.quizBusy = false;
       paintQuiz();
       return state.quiz;
@@ -2321,7 +3027,8 @@ function paintLive() {
     : (state.frames ? "frames arriving" : "waiting for the game");
   ui.dot.classList.toggle("on", !!state.socketUrl || state.frames > 0 || state.storeFound);
   ui.frames.textContent = state.frames + " frames · " + state.history.length + " questions" +
-    (state.answerSource && state.answerSource !== "socket" ? " · " + state.answerSource : "");
+    (state.answerSource && state.answerSource !== "socket" ? " · " + state.answerSource : "") +
+    (state.socketAnswers ? " · " + state.socketAnswers + " sent" : "");
   ui.question.textContent = state.lastQuestion || "join a game to start";
   var correct = currentCorrect();
   ui.answer.textContent = correct.length
@@ -2352,7 +3059,16 @@ function paintLive() {
     if (deckName.length > 42) deckName = deckName.slice(0, 40) + "…";
     info += (info ? " · " : "") + "deck: " + deckName +
       " (" + state.quiz.count + ")";
+  } else if (state.lastQuestion) {
+    var liveBlock = poolBlockByQuestion(state.lastQuestion);
+    if (liveBlock && liveBlock.deckTitle) {
+      var liveName = liveBlock.deckTitle;
+      if (liveName.length > 42) liveName = liveName.slice(0, 40) + "…";
+      info += (info ? " · " : "") + "deck: " + liveName;
+    }
   }
+  if (state.tappedVia) info += (info ? " · " : "") + "via " + state.tappedVia;
+  if (state.lastType) info += (info ? " · " : "") + state.lastType;
   ui.frameInfo.textContent = info;
 
   ui.log.innerHTML = "";
