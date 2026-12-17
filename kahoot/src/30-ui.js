@@ -50,6 +50,9 @@ function panelCss() {
     ".k-q{padding:8px 9px;border-radius:8px;background:rgba(255,255,255,.03);font-size:11px;line-height:1.4}",
     ".k-q b{display:block;color:#cfc6e4;font-weight:600;margin-bottom:2px}",
     ".k-q em{color:#5eead4;font-style:normal;font-weight:700}",
+    ".k-badge{display:inline-block;padding:2px 7px;border-radius:999px;background:rgba(177,140,255,.16);border:1px solid rgba(177,140,255,.35);color:#d7c8ff;font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-left:6px;vertical-align:middle}",
+    ".k-note{font-size:11px;color:#f0c674;line-height:1.45;margin-top:4px}",
+    ".k-deck{font-size:10px;color:#8d84a3;line-height:1.5;margin-top:4px;word-break:break-all}",
     ".k-bubble{position:fixed;left:var(--bx,10px);top:var(--by,44%);width:46px;height:46px;border-radius:50%;pointer-events:auto;touch-action:none;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#a98bff,#5b3fb0 70%);color:#fff;font-size:18px;border:1px solid rgba(255,255,255,.25);box-shadow:0 10px 30px rgba(91,63,176,.5);cursor:grab;user-select:none}",
     ".k-bubble[hidden]{display:none}",
     ".k-bubble.on{box-shadow:0 0 0 3px rgba(94,234,212,.4),0 10px 30px rgba(91,63,176,.5)}",
@@ -128,14 +131,21 @@ function buildUi() {
   live.appendChild(liveCard);
 
   var qCard = el("div", "k-card");
-  qCard.appendChild(el("div", "k-label", "question"));
+  var qLabel = el("div", "k-label", "question");
+  ui.typeBadge = el("span", "k-badge", "");
+  qLabel.appendChild(ui.typeBadge);
+  qCard.appendChild(qLabel);
   ui.question = el("div", "k-value", "join a game to start");
   qCard.appendChild(ui.question);
   qCard.appendChild(el("div", "k-label", "answer"));
   ui.answer = el("div", "k-answer", "—");
   qCard.appendChild(ui.answer);
+  ui.note = el("div", "k-note", "");
+  qCard.appendChild(ui.note);
   ui.frameInfo = el("div", "k-muted", "");
   qCard.appendChild(ui.frameInfo);
+  ui.deckInfo = el("div", "k-deck", "");
+  qCard.appendChild(ui.deckInfo);
   live.appendChild(qCard);
 
   ui.answerBtn = el("button", "k-btn primary", "Tap the answer");
@@ -468,14 +478,40 @@ function paintLive() {
     (state.answerSource && state.answerSource !== "socket" ? " · " + state.answerSource : "") +
     (state.socketAnswers ? " · " + state.socketAnswers + " sent" : "");
   ui.question.textContent = state.lastQuestion || "join a game to start";
-  var correct = currentCorrect();
-  ui.answer.textContent = correct.length
-    ? correct.map(function (c) { return c.answer; }).join(" / ")
-    : "—";
-  ui.answerBtn.disabled = !correct.length || !!state.answered;
+  var type = normType(state.lastType || "");
+  if (ui.typeBadge) ui.typeBadge.textContent = state.lastType ? typeLabel(type) : "";
+
+  var ans = currentAnswer();
+  var label = ans && ans.label ? ans.label : "";
+  if (!label) {
+    var correct = currentCorrect();
+    if (correct.length) label = correct.map(function (c) { return c.answer; }).join(" / ");
+  }
+  ui.answer.textContent = label || "—";
+
+  var note = "";
+  if (state.lastQuestion && isNonScoredType(type)) {
+    if (type === "content") note = "slide · nothing to answer, wait for the host";
+    else if (type === "scale" || type === "nps") {
+      var rng = (state.lastMeta && state.lastMeta.range) || null;
+      note = "opinion scale" + (rng ? " " + rng.start + "–" + rng.end : "") + " · no right answer, any pick scores 0";
+    } else note = "no right answer · " + typeLabel(type) + " block, never auto-answered";
+  } else if (state.lastQuestion && !label && type && type !== "content") {
+    note = "looking up the answer…";
+  }
+  if (ui.note) {
+    ui.note.textContent = note;
+    ui.note.style.display = note ? "" : "none";
+  }
+
+  var canTap = !!label && !state.answered && !isNonScoredType(type);
+  ui.answerBtn.disabled = !canTap;
   ui.answerBtn.textContent = state.answered
     ? "answered · " + state.answered
-    : (correct.length > 1 ? "Tap " + correct.length + " answers" : "Tap the answer");
+    : (isNonScoredType(type) && state.lastQuestion ? "no right answer"
+      : (ans && (ans.kind === "choices") && ans.indexes && ans.indexes.length > 1
+        ? "Tap " + ans.indexes.length + " answers"
+        : "Tap the answer"));
   ui.auto.checked = state.settings.auto;
   ui.delay.value = String(state.settings.delay);
 
@@ -509,11 +545,26 @@ function paintLive() {
   if (state.lastType) info += (info ? " · " : "") + state.lastType;
   ui.frameInfo.textContent = info;
 
+  if (ui.deckInfo) {
+    var det = state.detectedDeck;
+    var lines = [];
+    if (det && (det.title || det.uuid)) {
+      lines.push("detected deck: " + (det.title || "(untitled)") +
+        (det.uuid ? " · " + det.uuid : "") + (det.source ? " · " + det.source : ""));
+    } else if (state.quizTitle) {
+      lines.push("deck title: " + state.quizTitle);
+    }
+    if (state.deckStatus && state.deckStatus !== "found") {
+      lines.push("deck lookup: " + state.deckStatus + (state.quizTitle ? " (" + state.quizTitle + ")" : ""));
+    }
+    ui.deckInfo.textContent = lines.join(" · ");
+  }
+
   ui.log.innerHTML = "";
   for (var i = state.history.length - 1; i >= 0; i--) {
     var item = el("div", "k-log-item");
     item.appendChild(el("b", null, state.history[i].answer || "—"));
-    item.appendChild(el("span", null, state.history[i].question));
+    item.appendChild(el("span", null, (state.history[i].type ? "[" + state.history[i].type + "] " : "") + state.history[i].question));
     ui.log.appendChild(item);
   }
 }
@@ -549,8 +600,15 @@ function paintQuiz(cards) {
   for (var q = 0; q < state.quiz.questions.length; q++) {
     var item = state.quiz.questions[q];
     var box = el("div", "k-q");
-    box.appendChild(el("b", null, item.index + ". " + item.question));
-    box.appendChild(el("em", null, item.answer || "—"));
+    var head = el("b", null, item.index + ". " + item.question);
+    if (item.type) head.appendChild(el("span", "k-badge", typeLabel(item.type)));
+    box.appendChild(head);
+    var shown = item.answer;
+    if (!shown && isNonScoredType(item.type)) {
+      shown = item.type === "scale" || item.type === "nps" ? "opinion scale · no right answer"
+        : item.type === "content" ? "slide" : "no right answer (" + typeLabel(item.type) + ")";
+    }
+    box.appendChild(el("em", null, shown || "—"));
     ui.quizKey.appendChild(box);
   }
 }

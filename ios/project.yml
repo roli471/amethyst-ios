@@ -23,7 +23,7 @@ targets:
       path: AntonCheat/Info.plist
       properties:
         CFBundleDisplayName: amethyst
-        CFBundleShortVersionString: "3.3.5"
+        CFBundleShortVersionString: "3.3.6"
         CFBundleVersion: "19"
         AMETHYST_SITES: "anton,kahoot"
         AMETHYST_DEFAULT_SITE: anton
@@ -39,8 +39,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: llc.olltaterfx.antoncheat
-        MARKETING_VERSION: "3.3.5"
-        CURRENT_PROJECT_VERSION: "19"
+        MARKETING_VERSION: "3.3.6"
+        CURRENT_PROJECT_VERSION: "20"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         CODE_SIGNING_ALLOWED: "NO"
@@ -66,7 +66,7 @@ targets:
       path: Kahoot/Info.plist
       properties:
         CFBundleDisplayName: Kahoot
-        CFBundleShortVersionString: "3.3.5"
+        CFBundleShortVersionString: "3.3.6"
         CFBundleVersion: "19"
         AMETHYST_SITES: "kahoot"
         AMETHYST_DEFAULT_SITE: kahoot
@@ -80,8 +80,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: llc.olltaterfx.kahootcheat
-        MARKETING_VERSION: "3.3.5"
-        CURRENT_PROJECT_VERSION: "19"
+        MARKETING_VERSION: "3.3.6"
+        CURRENT_PROJECT_VERSION: "20"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         CODE_SIGNING_ALLOWED: "NO"

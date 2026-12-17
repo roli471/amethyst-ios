@@ -22,6 +22,34 @@ function check(name, ok, detail) {
   }
 }
 
+
+/* no live network in the checks: a fake WebSocket the injector can wrap */
+const fakeSocketInit = () => {
+  class FakeSocket {
+    constructor(url) {
+      this.url = String(url);
+      this.listeners = {};
+      this.readyState = 1;
+      window.__sock = this;
+      window.__sent = [];
+    }
+    addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+    removeEventListener(type, fn) { this.listeners[type] = (this.listeners[type] || []).filter((f) => f !== fn); }
+    send(data) { window.__sent.push(String(data)); }
+    close() {}
+  }
+  FakeSocket.CONNECTING = 0;
+  FakeSocket.OPEN = 1;
+  FakeSocket.CLOSING = 2;
+  FakeSocket.CLOSED = 3;
+  window.WebSocket = FakeSocket;
+  window.__emit = (data) => {
+    const sock = window.__sock;
+    if (!sock) return;
+    for (const fn of sock.listeners.message || []) fn({ data });
+  };
+};
+
 const pageHtml = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>player</title></head>
 <body>
@@ -68,10 +96,12 @@ for (const [label, type] of [["chromium", chromium], ["webkit", webkit]]) {
   const page = await browser.newPage({ viewport: { width: 900, height: 800 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", (route) => route.abort());
   await page.route("https://kahoot.it/__amethyst_test", (route) =>
     route.fulfill({ status: 200, contentType: "text/html", body: pageHtml })
   );
   await page.goto("https://kahoot.it/__amethyst_test", { waitUntil: "domcontentloaded" });
+  await page.evaluate(fakeSocketInit);
   await page.addScriptTag({ content: bundle });
   await page.waitForTimeout(1200);
 
@@ -99,14 +129,9 @@ for (const [label, type] of [["chromium", chromium], ["webkit", webkit]]) {
     };
   });
 
-  const sock = await page.evaluateHandle(() => {
-    const s = new WebSocket("wss://kahoot.it/cometd/123456/session");
-    window.__sock = s;
-    return s;
-  });
-  await sock.evaluate(() => {});
+  await page.evaluate(() => { new WebSocket("wss://kahoot.it/cometd/123456/session"); });
   await page.evaluate((data) => {
-    window.__sock.dispatchEvent(new MessageEvent("message", { data }));
+    window.__emit(data);
   }, frame(2, question));
 
   await page.waitForTimeout(1000);
@@ -128,7 +153,7 @@ for (const [label, type] of [["chromium", chromium], ["webkit", webkit]]) {
 
   /* duplicate frame must not re-tap or reset the "answered" flag */
   await page.evaluate((data) => {
-    window.__sock.dispatchEvent(new MessageEvent("message", { data }));
+    window.__emit(data);
   }, frame(2, Object.assign({}, question, { timeRemaining: 15000 })));
   await page.waitForTimeout(700);
   const after = await page.evaluate(() => ({
@@ -140,7 +165,7 @@ for (const [label, type] of [["chromium", chromium], ["webkit", webkit]]) {
 
   /* a reduced repeat frame must not lose the tile index */
   await page.evaluate((data) => {
-    window.__sock.dispatchEvent(new MessageEvent("message", { data }));
+    window.__emit(data);
   }, frame(2, {
     type: "quiz",
     title: question.title,
@@ -162,7 +187,7 @@ for (const [label, type] of [["chromium", chromium], ["webkit", webkit]]) {
       <button data-functional-selector="answer-1"><span data-functional-selector="question-choice-text-1">Red</span></button>`;
   });
   await page.evaluate((data) => {
-    window.__sock.dispatchEvent(new MessageEvent("message", { data }));
+    window.__emit(data);
   }, frame(8, {
     title: "What color is the sky on Mars?",
     choices: [{ answer: "Blue" }, { answer: "Red" }],
@@ -186,6 +211,7 @@ for (const [label, type] of [["chromium", chromium], ["webkit", webkit]]) {
   const page = await browser.newPage({ viewport: { width: 900, height: 800 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", (route) => route.abort());
   await page.route("https://kahoot.it/__amethyst_store", (route) =>
     route.fulfill({
       status: 200,
@@ -198,6 +224,7 @@ for (const [label, type] of [["chromium", chromium], ["webkit", webkit]]) {
     })
   );
   await page.goto("https://kahoot.it/__amethyst_store", { waitUntil: "domcontentloaded" });
+  await page.evaluate(fakeSocketInit);
   await page.addScriptTag({ content: bundle });
   await page.waitForTimeout(900);
   const sync = await page.evaluate(() => {
@@ -238,6 +265,78 @@ for (const [label, type] of [["chromium", chromium], ["webkit", webkit]]) {
   check(label + ": store route reported", sync.source === "store", sync.source);
   check(label + ": store tile outlined", sync.marked === "1", String(sync.marked));
   check(label + ": store page has no errors", errors.length === 0, errors.slice(0, 2).join(" | "));
+  await browser.close();
+}
+
+/* typed blocks in a real engine: slider resolves from the wire range and
+   publishes {type:"slider", choice:number}; non-scored blocks stay silent */
+for (const [label, type] of [["chromium", chromium], ["webkit", webkit]]) {
+  const browser = await type.launch();
+  const page = await browser.newPage({ viewport: { width: 900, height: 800 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", (route) => route.abort());
+  await page.route("https://kahoot.it/__amethyst_typed", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: `<!DOCTYPE html><html><body>
+        <div data-functional-selector="question-block-title">How tall is the tower?</div>
+        <div data-functional-selector="answer-container"></div>
+      </body></html>`
+    })
+  );
+  await page.goto("https://kahoot.it/__amethyst_typed", { waitUntil: "domcontentloaded" });
+  await page.evaluate(fakeSocketInit);
+  await page.addScriptTag({ content: bundle });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => {
+    new WebSocket("wss://kahoot.it/cometd/555111/session");
+    window.__emit(JSON.stringify([{ channel: "/meta/handshake", clientId: "typedclient", id: "1" }]));
+    window.__emit(JSON.stringify([{ channel: "/service/player", data: {
+      id: 2, type: 1, gameid: 555111,
+      content: JSON.stringify({
+        type: "slider", title: "How tall is the tower?", gameBlockIndex: 0, questionIndex: 0,
+        choices: [], choiceRange: { start: 0, end: 100, step: 5, correct: 65, unit: "m" }
+      })
+    } }]));
+  });
+  await page.waitForTimeout(900);
+  const slider = await page.evaluate(() => {
+    const parsed = window.__sent.map((s) => { try { return JSON.parse(JSON.parse(s)[0].data.content); } catch (e) { return null; } }).filter(Boolean);
+    return {
+      answer: window.__amethystKahoot.current().answer,
+      kind: window.__amethystKahoot.current().kind,
+      packet: parsed[0] || null,
+      answered: window.__amethystKahoot.state.answered
+    };
+  });
+  check(label + ": slider answer resolved from wire range", slider.answer === "65 m" && slider.kind === "number", slider.answer + "/" + slider.kind);
+  check(label + ": slider publishes typed payload",
+    !!slider.packet && slider.packet.type === "slider" && slider.packet.choice === 65 && slider.packet.questionIndex === 0,
+    JSON.stringify(slider.packet));
+  check(label + ": slider answered recorded", slider.answered === "65 m", slider.answered);
+
+  await page.evaluate(() => {
+    window.__sent = [];
+    window.__emit(JSON.stringify([{ channel: "/service/player", data: {
+      id: 2, type: 1, gameid: 555111,
+      content: JSON.stringify({
+        type: "poll", title: "Favourite colour?", gameBlockIndex: 1, questionIndex: 1,
+        choices: [{ answer: "Red" }, { answer: "Blue" }]
+      })
+    } }]));
+  });
+  await page.waitForTimeout(700);
+  const poll = await page.evaluate(() => ({
+    answer: window.__amethystKahoot.current().answer,
+    sent: window.__sent.length,
+    note: document.getElementById("amethyst-kahoot-host").shadowRoot.querySelector(".k-note").textContent
+  }));
+  check(label + ": poll resolves no answer", poll.answer === "", poll.answer);
+  check(label + ": poll publishes nothing", poll.sent === 0, String(poll.sent));
+  check(label + ": poll panel explains no right answer", /no right answer/i.test(poll.note), poll.note);
+  check(label + ": typed page has no errors", errors.length === 0, errors.slice(0, 2).join(" | "));
   await browser.close();
 }
 

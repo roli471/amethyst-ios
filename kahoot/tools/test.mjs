@@ -639,7 +639,10 @@ const liveHtml = `<!DOCTYPE html><html><head><title>kahoot</title></head><body>
   check("solo deck outlines the tile",
     w.document.querySelector('[data-functional-selector="answer-1"]').getAttribute("data-amethyst-correct") === "1",
     "no marker");
-  check("poll question skipped by the deck", api.state.quiz.count === 1, String(api.state.quiz.count));
+  check("solo deck keeps every block", api.state.quiz.count === 2, String(api.state.quiz.count));
+  check("poll/survey block carries no answer",
+    api.state.quiz.questions[1].type === "survey" && !api.state.quiz.questions[1].answer,
+    api.state.quiz.questions[1].answer || "(empty)");
   check("shortcuts completion reports ready", true); /* placeholder keeps numbering readable */
   w.close();
 }
@@ -893,6 +896,343 @@ const liveHtml = `<!DOCTYPE html><html><head><title>kahoot</title></head><body>
   check("multi-select records the answer", replay.api.state.answered === "2 / 5" && replay.api.state.tappedVia === "socket",
     replay.api.state.answered + "/" + replay.api.state.tappedVia);
   replay.w.close();
+}
+
+
+/* 16. every Kahoot block type parses into a typed answer (or an explicit
+   no-answer block) from a REST deck */
+{
+  const deck = {
+    uuid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    title: "All Types",
+    questions: [
+      { type: "quiz", question: "Q quiz", choices: [{ answer: "A", correct: false }, { answer: "B", correct: true }] },
+      { type: "true_false", question: "Q tf", choices: [{ answer: "True", correct: true }, { answer: "False", correct: false }] },
+      { type: "multiple_select_quiz", question: "Q multi", choices: [{ answer: "1", correct: true }, { answer: "2", correct: false }, { answer: "3", correct: true }] },
+      { type: "jumble", question: "Q jumble", choices: [{ answer: "Small", correct: false }, { answer: "Medium", correct: false }, { answer: "Large", correct: false }] },
+      { type: "slider", question: "Q slider", choices: [], choiceRange: { start: 0, end: 100, step: 5, correct: 65, tolerance: 0, unit: "km" } },
+      { type: "open_ended", question: "Q text", choices: [{ answer: "Spanien", correct: true }, { answer: "spanien", correct: true }] },
+      { type: "pin_it", question: "Q pin", choices: [], imageMetadata: { width: 1000, height: 500 }, choiceShapes: [{ type: "rect", x: 400, y: 200, width: 200, height: 100 }] },
+      { type: "drop_pin", question: "Q drop pin", choices: [] },
+      { type: "scale", question: "Q scale", scaleRange: { start: 1, end: 5, type: "likert", labelType: "difficulty" } },
+      { type: "nps", question: "Q nps", scaleRange: { start: 0, end: 10 } },
+      { type: "poll", question: "Q poll", choices: [{ answer: "Yes", correct: true }, { answer: "No", correct: true }] },
+      { type: "survey", question: "Q survey", choices: [{ answer: "One", correct: true }, { answer: "Two", correct: true }] },
+      { type: "word_cloud", question: "Q cloud", choices: [] },
+      { type: "brainstorming", question: "Q brain", choices: [] },
+      { type: "content", question: "Q slide", description: "some text", choices: [] }
+    ]
+  };
+  const dom = makeDom(`<!DOCTYPE html><html><body></body></html>`);
+  const w = dom.window;
+  w.fetch = (url) => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify(deck)) });
+  w.eval(bundle);
+  await new Promise((r) => setTimeout(r, 60));
+  const api = w.__amethystKahoot;
+  const parsed = await api.quiz.load(deck.uuid);
+  check("all-type deck keeps every block", !!parsed && parsed.count === 15, parsed ? String(parsed.count) : "null");
+  const byQ = {};
+  for (const q of parsed.questions) byQ[q.question] = q;
+  check("quiz kind/answer", byQ["Q quiz"].kind === "choice" && byQ["Q quiz"].answer === "B", byQ["Q quiz"].answer);
+  check("true_false parses", byQ["Q tf"].kind === "choice" && byQ["Q tf"].answer === "True", byQ["Q tf"].answer);
+  check("multi_select parses", byQ["Q multi"].kind === "choices" && byQ["Q multi"].answer === "1 / 3", byQ["Q multi"].answer);
+  check("jumble keeps order + arrow label", byQ["Q jumble"].kind === "order" && byQ["Q jumble"].answer === "Small \u2192 Medium \u2192 Large", byQ["Q jumble"].answer);
+  check("slider keeps range + target", byQ["Q slider"].kind === "number" && byQ["Q slider"].slider.correct === 65 && byQ["Q slider"].answer === "65 km", byQ["Q slider"].answer);
+  check("open_ended keeps accepted variants", byQ["Q text"].kind === "text" && byQ["Q text"].accepted.length === 2 && byQ["Q text"].answer === "Spanien", JSON.stringify(byQ["Q text"].accepted));
+  check("pin_it computes shape centre", byQ["Q pin"].kind === "pin" && byQ["Q pin"].pin.x === 50 && byQ["Q pin"].pin.y === 50, JSON.stringify(byQ["Q pin"].pin));
+  check("drop_pin has no right answer", !byQ["Q drop pin"].answer && byQ["Q drop pin"].kind === "", byQ["Q drop pin"].kind);
+  check("scale keeps range, no answer", byQ["Q scale"].range && byQ["Q scale"].range.end === 5 && !byQ["Q scale"].answer, JSON.stringify(byQ["Q scale"].range));
+  check("nps keeps range, no answer", byQ["Q nps"].range && byQ["Q nps"].range.end === 10 && !byQ["Q nps"].answer, JSON.stringify(byQ["Q nps"].range));
+  check("poll is non-scored (all-correct choices dropped)", !byQ["Q poll"].answer && !byQ["Q poll"].kind, byQ["Q poll"].answer);
+  check("survey is non-scored", !byQ["Q survey"].answer, byQ["Q survey"].answer);
+  check("word_cloud is non-scored", !byQ["Q cloud"].answer, byQ["Q cloud"].answer);
+  check("brainstorming is non-scored", !byQ["Q brain"].answer, byQ["Q brain"].answer);
+  check("content is a slide with no answer", byQ["Q slide"].type === "content" && !byQ["Q slide"].answer && byQ["Q slide"].description === "some text", byQ["Q slide"].description);
+  w.close();
+}
+
+/* 17. live wire for typed blocks: slider, open_ended, pin_it publish their own
+   payload shapes on /service/controller and never fall back to a tile tap */
+{
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const html = `<!DOCTYPE html><html><body><main></main></body></html>`;
+  const dom = makeDom(html);
+  const w = dom.window;
+  installFakeSocket(w);
+  const deck = {
+    uuid: "bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee",
+    title: "Typed Live",
+    questions: [
+      { type: "slider", question: "How tall is the tower?", choices: [], choiceRange: { start: 0, end: 100, step: 5, correct: 65, unit: "m" } },
+      { type: "open_ended", question: "Wo ist der Strand?", choices: [{ answer: "Spanien", correct: true }, { answer: "spanien", correct: true }] },
+      { type: "pin_it", question: "Where is the park?", choices: [], imageMetadata: { width: 1000, height: 500 }, choiceShapes: [{ type: "rect", x: 100, y: 100, width: 100, height: 100 }] },
+      { type: "drop_pin", question: "Drop your mood", choices: [] },
+      { type: "poll", question: "Favourite colour?", choices: [{ answer: "Red", correct: true }, { answer: "Blue", correct: true }] },
+      { type: "scale", question: "How hard was it?", scaleRange: { start: 1, end: 5 } }
+    ]
+  };
+  w.fetch = (url) => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify(deck)) });
+  w.eval(bundle);
+  await sleep(60);
+  const api = w.__amethystKahoot;
+  api.state.settings.delay = 0;
+  await api.quiz.load(deck.uuid);
+  const socket = new w.WebSocket("wss://kahoot.it/cometd/555111/abcdef");
+  const sent = [];
+  socket.send = (d) => sent.push(String(d));
+  const handshake = JSON.parse(readFileSync(new URL("./fixtures/live/0001-raw-meta-handshake-msg.json", import.meta.url), "utf8"));
+  socket.emit("message", JSON.stringify([Object.assign({ channel: "/meta/handshake", id: "1" }, handshake)]));
+  const frameText = (id, content) => JSON.stringify([{ channel: "/service/player", data: { id, type: 1, gameid: 555111, content: JSON.stringify(content) } }]);
+  const lastContent = () => {
+    if (!sent.length) return null;
+    try { return JSON.parse(JSON.parse(sent[sent.length - 1])[0].data.content); } catch (e) { return null; }
+  };
+
+  socket.emit("message", frameText(2, { type: "slider", title: "How tall is the tower?", gameBlockIndex: 0, questionIndex: 0, choices: [], choiceRange: { start: 0, end: 100, step: 5, correct: 65, unit: "m" } }));
+  check("slider resolves from the wire range", api.current().answer === "65 m" && api.current().kind === "number", api.current().answer);
+  await sleep(260);
+  check("slider publishes {type:slider, choice:number}",
+    !!lastContent() && lastContent().type === "slider" && lastContent().choice === 65 && lastContent().questionIndex === 0,
+    JSON.stringify(lastContent()));
+
+  socket.emit("message", frameText(2, { type: "open_ended", title: "Wo ist der Strand?", gameBlockIndex: 1, questionIndex: 1, choices: [] }));
+  check("open_ended resolves accepted text from the deck", api.current().answer === "Spanien" && api.current().kind === "text", api.current().answer);
+  await sleep(260);
+  check("open_ended publishes {type:open_ended, text}",
+    !!lastContent() && lastContent().type === "open_ended" && lastContent().text === "Spanien" && lastContent().questionIndex === 1,
+    JSON.stringify(lastContent()));
+
+  socket.emit("message", frameText(2, { type: "pin_it", title: "Where is the park?", gameBlockIndex: 2, questionIndex: 2, choices: [], imageMetadata: { width: 1000, height: 500 }, choiceShapes: [{ type: "rect", x: 100, y: 100, width: 100, height: 100 }] }));
+  check("pin_it computes the pin target from shapes", api.current().answer === "15%, 30%" && api.current().kind === "pin", api.current().answer);
+  await sleep(260);
+  check("pin_it publishes {type:pin_it, pin, choice:[x,y]}",
+    !!lastContent() && lastContent().type === "pin_it" && lastContent().pin && lastContent().pin.x === 15 && lastContent().pin.y === 30 &&
+    Array.isArray(lastContent().choice) && lastContent().choice[0] === 15 && lastContent().choice[1] === 30,
+    JSON.stringify(lastContent()));
+
+  const sentBefore = sent.length;
+  socket.emit("message", frameText(2, { type: "drop_pin", title: "Drop your mood", gameBlockIndex: 3, questionIndex: 3, choices: [] }));
+  socket.emit("message", frameText(2, { type: "poll", title: "Favourite colour?", gameBlockIndex: 4, questionIndex: 4, choices: [{ answer: "Red" }, { answer: "Blue" }] }));
+  socket.emit("message", frameText(2, { type: "scale", title: "How hard was it?", gameBlockIndex: 5, questionIndex: 5, choices: [] }));
+  await sleep(260);
+  check("drop_pin/poll/scale never resolve an answer",
+    api.current().answer === "" && api.current().kind === "",
+    api.current().type + "/" + api.current().answer);
+  check("drop_pin/poll/scale never publish", sent.length === sentBefore, String(sent.length - sentBefore));
+  w.close();
+}
+
+/* 18. jumble wire: reveal teaches the order, replay publishes the index order */
+{
+  const dir = new URL("./fixtures/live/", import.meta.url);
+  const load = (name) => JSON.parse(readFileSync(new URL(name, dir), "utf8"));
+  const envelope = (raw) => JSON.stringify([{ channel: raw.channel, data: raw.data, ext: raw.ext }]);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const html = `<!DOCTYPE html><html><body><main>
+    <div data-functional-selector="question-block-title">Sortiere nach gr\u00f6\u00dfe, klein nach gro\u00df</div>
+  </main></body></html>`;
+  const handshake = load("0001-raw-meta-handshake-msg.json");
+  const boot = async (learned) => {
+    const dom = makeDom(html);
+    const w = dom.window;
+    installFakeSocket(w);
+    w.eval(bundle);
+    await sleep(60);
+    const api = w.__amethystKahoot;
+    api.state.settings.delay = 0;
+    if (learned) Object.assign(api.state.learned, learned);
+    const socket = new w.WebSocket("wss://kahoot.it/cometd/916240/abcdef");
+    const sent = [];
+    socket.send = (d) => sent.push(String(d));
+    socket.emit("message", JSON.stringify([Object.assign({ channel: "/meta/handshake", id: "1" }, handshake)]));
+    return { w, api, socket, sent };
+  };
+  const first = await boot(null);
+  first.socket.emit("message", envelope(load("0200-jumble-ready.json")));
+  check("jumble ready frame names the block", first.api.current().type === "jumble" && first.api.current().choices.length === 4,
+    first.api.current().type + "/" + first.api.current().choices.length);
+  check("jumble ready frame has no answer yet", first.api.current().answer === "", first.api.current().answer);
+  first.socket.emit("message", envelope(load("0201-jumble-start.json")));
+  check("jumble start frame still has no answer", first.api.current().answer === "", first.api.current().answer);
+  first.socket.emit("message", envelope(load("0202-jumble-reveal.json")));
+  const learned = first.api.state.learned["sortiere nach gr\u00f6\u00dfe, klein nach gro\u00df"];
+  check("jumble reveal teaches the order",
+    !!learned && learned.kind === "order" && Array.isArray(learned.order) && learned.order.join(",") === "2,3,1,0" &&
+    learned.label === "Maus \u2192 Katze \u2192 Pferd \u2192 Elefant",
+    JSON.stringify(learned));
+  first.w.close();
+
+  const replay = await boot({ "sortiere nach gr\u00f6\u00dfe, klein nach gro\u00df": learned });
+  replay.socket.emit("message", envelope(load("0200-jumble-ready.json")));
+  check("learned jumble answer resolves", replay.api.current().answer === "Maus \u2192 Katze \u2192 Pferd \u2192 Elefant", replay.api.current().answer);
+  replay.socket.emit("message", envelope(load("0201-jumble-start.json")));
+  await sleep(300);
+  let content = null;
+  try { content = JSON.parse(JSON.parse(replay.sent[0])[0].data.content); } catch (e) {}
+  check("jumble publishes ordered index array",
+    !!content && content.type === "jumble" && Array.isArray(content.choice) && content.choice.join(",") === "2,3,1,0" && content.questionIndex === 5,
+    JSON.stringify(content));
+  replay.w.close();
+}
+
+/* 19. DOM fallbacks when the socket publish is off: text input, slider marker,
+   jumble keyboard swaps, pin viewBox */
+{
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const html = `<!DOCTYPE html><html><body><main>
+    <div data-functional-selector="question-block-title">Type it</div>
+    <textarea data-functional-selector="text-answer-input"></textarea>
+    <button data-functional-selector="text-answer-submit">Submit</button>
+    <div data-functional-selector="jumble-board">
+      <div data-functional-selector="draggable-jumble-card-0"><span>Large</span></div>
+      <div data-functional-selector="draggable-jumble-card-1"><span>Small</span></div>
+      <div data-functional-selector="draggable-jumble-card-2"><span>Medium</span></div>
+    </div>
+    <button data-functional-selector="jumble-submit-button">Submit</button>
+    <div data-is-correct="true" data-is-selected="false"><span>65</span></div>
+    <button data-functional-selector="slider-submit">Submit</button>
+    <svg data-functional-selector="pin-input-svg" viewBox="0 0 1000 500"></svg>
+    <button data-functional-selector="pin-board-answer-submit">Submit</button>
+  </main></body></html>`;
+  const dom = makeDom(html);
+  const w = dom.window;
+  w.eval(bundle);
+  await sleep(60);
+  const api = w.__amethystKahoot;
+  api.state.settings.autoSocket = false;
+  const doc = w.document;
+  let submits = { text: 0, jumble: 0, slider: 0, pin: 0 };
+  const wireButton = (sel, key) => {
+    const b = doc.querySelector(sel);
+    b["__reactProps$test"] = { onClick: () => { submits[key]++; } };
+  };
+  wireButton('[data-functional-selector="text-answer-submit"]', "text");
+  wireButton('[data-functional-selector="jumble-submit-button"]', "jumble");
+  wireButton('[data-functional-selector="slider-submit"]', "slider");
+  wireButton('[data-functional-selector="pin-board-answer-submit"]', "pin");
+
+  /* text */
+  api.state.lastType = "open_ended";
+  api.state.lastAnswer = { kind: "text", accepted: ["Spanien"], text: "Spanien", label: "Spanien" };
+  api.state.answered = "";
+  api.tap();
+  const input = doc.querySelector('[data-functional-selector="text-answer-input"]');
+  check("text fallback fills the input", input.value === "Spanien", input.value);
+  await sleep(450);
+  check("text fallback presses submit", submits.text === 1, String(submits.text));
+
+  /* slider */
+  const marker = doc.querySelector('[data-is-correct="true"]');
+  marker["__reactProps$test"] = {
+    onMouseDown: () => {},
+    onMouseUp: () => { marker.setAttribute("data-is-selected", "true"); }
+  };
+  api.state.lastType = "slider";
+  api.state.lastAnswer = { kind: "number", value: 65, step: 5, unit: "m", label: "65 m" };
+  api.state.answered = "";
+  api.tap();
+  await sleep(700);
+  check("slider fallback selects the correct marker", marker.getAttribute("data-is-selected") === "true", marker.getAttribute("data-is-selected"));
+  check("slider fallback presses submit", submits.slider === 1, String(submits.slider));
+
+  /* jumble: ArrowUp bubbles a card toward the front */
+  const board = doc.querySelector('[data-functional-selector="jumble-board"]');
+  let order = ["Large", "Small", "Medium"];
+  const renderBoard = () => {
+    for (let i = 0; i < order.length; i++) {
+      const card = doc.querySelector('[data-functional-selector="draggable-jumble-card-' + i + '"]');
+      card.textContent = order[i];
+      card["__reactProps$test"] = {
+        onKeyDown: (ev) => {
+          if (ev.key === "ArrowUp" && i > 0) {
+            const tmp = order[i - 1]; order[i - 1] = order[i]; order[i] = tmp;
+            setTimeout(renderBoard, 0);
+          }
+        }
+      };
+    }
+  };
+  renderBoard();
+  api.state.lastType = "jumble";
+  api.state.lastChoices = [
+    { answer: "Large", correct: false, index: 0 },
+    { answer: "Small", correct: false, index: 1 },
+    { answer: "Medium", correct: false, index: 2 }
+  ];
+  api.state.lastAnswer = { kind: "order", order: [1, 2, 0], values: ["Small", "Medium", "Large"], label: "Small \u2192 Medium \u2192 Large" };
+  api.state.answered = "";
+  api.tap();
+  await sleep(1400);
+  check("jumble fallback reorders cards to the answer", order.join(",") === "Small,Medium,Large", order.join(","));
+  check("jumble fallback presses submit", submits.jumble === 1, String(submits.jumble));
+
+  /* pin: viewBox moves so getAnswer lands on the target */
+  const svg = doc.querySelector('[data-functional-selector="pin-input-svg"]');
+  api.state.lastType = "pin_it";
+  api.state.lastAnswer = { kind: "pin", pin: { x: 25, y: 75 }, label: "25%, 75%" };
+  api.state.answered = "";
+  api.tap();
+  await sleep(600);
+  const vb = svg.getAttribute("viewBox").trim().split(/\s+/).map(Number);
+  const px = (vb[0] + vb[2] / 2) / vb[2] * 100;
+  const py = (vb[1] + vb[3] / 2) / vb[3] * 100;
+  check("pin fallback pans the viewBox onto the target", Math.abs(px - 25) < 0.01 && Math.abs(py - 75) < 0.01, px + "," + py);
+  check("pin fallback presses submit", submits.pin === 1, String(submits.pin));
+  w.close();
+}
+
+/* 20. deck auto-detect by title: a podium frame's quizTitle names the deck and
+   the title search loads it, then answers resolve from it */
+{
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const uuid = "cccccccc-bbbb-cccc-dddd-eeeeeeeeeeee";
+  const deck = {
+    uuid,
+    title: "Capital Cities",
+    questions: [
+      { type: "quiz", question: "Capital of Japan?", choices: [{ answer: "Tokyo", correct: true }, { answer: "Osaka", correct: false }] }
+    ]
+  };
+  const html = `<!DOCTYPE html><html><body><main>
+    <div data-functional-selector="question-block-title">Capital of Japan?</div>
+    <div data-functional-selector="answer-container">
+      <button data-functional-selector="answer-0"><span data-functional-selector="question-choice-text-0">Osaka</span></button>
+      <button data-functional-selector="answer-1"><span data-functional-selector="question-choice-text-1">Tokyo</span></button>
+    </div>
+  </main></body></html>`;
+  const dom = makeDom(html);
+  const w = dom.window;
+  installFakeSocket(w);
+  const calls = [];
+  w.fetch = (url) => {
+    const u = String(url);
+    calls.push(u);
+    let body = { entities: [] };
+    if (u.includes("query=Capital%20Cities")) body = { entities: [{ card: { uuid, title: "Capital Cities" } }] };
+    else if (u.includes("/rest/kahoots/" + uuid)) body = deck;
+    return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify(body)) });
+  };
+  w.eval(bundle);
+  await sleep(60);
+  const api = w.__amethystKahoot;
+  api.state.settings.delay = 0;
+  const socket = new w.WebSocket("wss://kahoot.it/cometd/777333/abcdef");
+  const sent = [];
+  socket.send = (d) => sent.push(String(d));
+  socket.emit("message", frame(13, { quizTitle: "Capital Cities", quizId: "00000000-0000-0000-0000-000000000000" }));
+  check("podium quizTitle captured", api.state.quizTitle === "Capital Cities", api.state.quizTitle);
+  socket.emit("message", frame(2, { type: "quiz", title: "Capital of Japan?", gameBlockIndex: 0, questionIndex: 0, choices: [{ answer: "Osaka" }, { answer: "Tokyo" }] }));
+  await sleep(500);
+  check("title search loaded the detected deck", !!api.state.detectedDeck && api.state.detectedDeck.uuid === uuid && api.state.detectedDeck.title === "Capital Cities",
+    JSON.stringify(api.state.detectedDeck));
+  check("detected deck answers the flagless frame", api.current().answer === "Tokyo", api.current().answer);
+  check("detected deck outlines the tile",
+    w.document.querySelector('[data-functional-selector="answer-1"]').getAttribute("data-amethyst-correct") === "1",
+    "no marker");
+  check("detected deck shows in the panel",
+    (w.document.getElementById("amethyst-kahoot-host").shadowRoot.querySelector(".k-deck").textContent || "").includes("Capital Cities"),
+    w.document.getElementById("amethyst-kahoot-host").shadowRoot.querySelector(".k-deck").textContent);
+  w.close();
 }
 
 console.log(failures ? `\n${failures} failure(s)` : "\nall checks passed");

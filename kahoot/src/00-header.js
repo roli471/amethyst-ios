@@ -13,8 +13,8 @@
  * Source is split under src/ and stitched by tools/build.mjs.
  */
 
-var VERSION = "0.5.0";
-var BUILD_TAG = "amethyst-kahoot.0.5.0";
+var VERSION = "0.6.0";
+var BUILD_TAG = "amethyst-kahoot.0.6.0";
 
 if (window.__amethystKahootLoaded) {
   if (document.getElementById("amethyst-kahoot-host")) return;
@@ -64,6 +64,8 @@ var state = {
   lastQuestion: "",
   lastChoices: [],
   lastType: "",
+  lastAnswer: null,
+  lastMeta: null,
   questionIndex: null,
   lastIndex: null,
   deckPool: [],
@@ -73,12 +75,16 @@ var state = {
   tappedVia: "",
   highlighted: "",
   markedEls: [],
+  markedOverlays: [],
   questionSignature: "",
   questionKey: "",
   questionAt: 0,
   answerSource: "",
   storeFound: false,
   deckUuid: "",
+  quizTitle: "",
+  detectedDeck: null,
+  deckStatus: "",
   lastFrame: null,
   history: [],
   /* quiz */

@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "release tag, e.g. v3.2.5"
+        description: "release tag, e.g. v3.3.6"
         required: true
-        default: "v3.2.5"
+        default: "v3.3.6"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -145,6 +145,39 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
+          **Amethyst v3.3.6** — every Kahoot question type: jumble, slider, type answer, pin it and drop pin now resolve, render and publish their own payloads; non-scored blocks are recognised and left alone; decks auto-detect by title. The Kahoot injector is 0.6.0. Both IPAs: `AntonCheat-ios.ipa` (ANTON + Kahoot) and `Kahoot-ios.ipa` (Kahoot only).
+
+          ### What's new in 3.3.6
+          - Kahoot injector 0.6.0. **Typed answer engine**: one classifier
+            (`normType`, choice/order/number/text/pin/non-scored categories) drives the
+            live panel, the quiz parser, deck pooling and the answer publisher.
+          - **Jumble**: deck order and reveal `correctChoices` orderings are learned;
+            payload `{type:"jumble", choice:[orderedIndexes]}`; cards are reordered
+            with `ArrowUp` and submitted in the DOM fallback.
+          - **Slider**: `choiceRange` (`start`, `end`, `step`, `correct`, `unit`)
+            from the wire or deck; payload `{type:"slider", choice:number}`; DOM
+            fallback selects the `data-is-correct` marker and presses `slider-submit`.
+          - **Type answer / open ended**: every accepted variant in the deck is kept;
+            payload `{type:"open_ended", text}`; DOM fallback sets the React-tracked
+            textarea value and presses `text-answer-submit`.
+          - **Pin it**: `choiceShapes` (rect / ellipse / polygon) converted to a 0–100
+            target from the cropped image size; payload
+            `{type:"pin_it", pin:{x,y}, choice:[x,y]}`; a marker is drawn on the board;
+            DOM fallback pans the SVG viewBox and submits.
+          - **Drop pin, poll, survey, word cloud, brainstorm, scale, NPS, feedback,
+            slides**: never highlighted or auto-answered; the live panel shows the block
+            type and why there is no answer.
+          - **Deck auto-detect**: `quizTitle` from the podium or any frame drives a
+            title search when the question index misses; the deck is cached and shown in
+            the panel with title, UUID and status.
+          - **Quiz tab**: parses and renders every block type with a type badge and
+            typed answer (slider target with unit, accepted text, pin coordinates,
+            jumble arrow order, no-right-answer notes).
+          - **Tests**: 15-type deck parse, recorded jumble wire replay, typed socket
+            payloads for slider/open_ended/pin_it/drop_pin/poll, four DOM fallbacks,
+            title-based deck detection; Playwright Chromium + WebKit checks for slider
+            and poll.
+
           **Amethyst v3.3.5** — live Kahoot highlight and auto-answer fixed: answer packets now go out on the player's own CometD socket, and answers survive the flag-less `START_QUESTION` frame. The Kahoot injector is 0.5.0. Both IPAs: `AntonCheat-ios.ipa` (ANTON + Kahoot) and `Kahoot-ios.ipa` (Kahoot only).
 
           ### Fixes in 3.3.5

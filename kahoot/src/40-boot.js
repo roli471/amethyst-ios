@@ -75,12 +75,18 @@ window.__amethystKahoot = {
   toggle: togglePanel,
   ingest: ingestFrame,
   current: function () {
+    var ans = currentAnswer();
     return {
       question: state.lastQuestion,
-      answer: currentCorrect().map(function (c) { return c.answer; }).join(" / "),
-      choices: state.lastChoices
+      type: normType(state.lastType || ""),
+      answer: ans ? ans.label : "",
+      kind: ans ? ans.kind : "",
+      typed: ans,
+      choices: state.lastChoices,
+      deck: state.detectedDeck || null
     };
   },
+  deck: function () { return state.detectedDeck || null; },
   click: clickChoice,
   tap: tapCorrect,
   sync: syncStore,

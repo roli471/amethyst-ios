@@ -9,7 +9,7 @@ Everything is local: **no proxy, no certificate, no server, no modified ANTON
 build.** The optional ghost link is the only network feature and it is off by
 default.
 
-**Version:** 3.3.5 · **Codename:** amethyst · **Injector:** ~268 KB
+**Version:** 3.3.6 · **Codename:** amethyst · **Injector:** ~268 KB
 
 **Web:** https://ropro15.github.io/anton-cheat/ · **IPA:** [latest release](https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa)
 
@@ -33,6 +33,40 @@ Its Quiz tab browses any public quiz on create.kahoot.it.
 - Source: `kahoot/` — `cd kahoot && npm install && node tools/build.mjs && node tools/test.mjs`
 - Downloads: `amethyst-kahoot.user.js`, `amethyst-kahoot-userscripts.zip`,
   `amethyst-kahoot-extension.zip`, `kahoot-bookmarklet.txt`, `kahoot-probe.js`.
+
+## What's new in v3.3.6
+
+- **Kahoot every question type (injector 0.6.0):** the live key now resolves
+  and shows an answer for every scored block type, not just tiles:
+  - **Jumble** keeps the deck's order, learns the order from a reveal
+    (`correctChoices` is an ordering of tiles) and publishes
+    `{type:"jumble", choice:[orderedIndexes]}`.
+  - **Slider** reads `choiceRange` (`start`, `end`, `step`, `correct`,
+    `unit`) from the wire or the deck and publishes
+    `{type:"slider", choice:number}`; the panel shows the target with unit.
+  - **Type answer / open ended** accepts every answer variant in the deck
+    and publishes `{type:"open_ended", text}`.
+  - **Pin it** converts `choiceShapes` (rect, ellipse, polygon in image
+    pixels) into a 0�100 target, draws a marker on the board and publishes
+    `{type:"pin_it", pin:{x,y}, choice:[x,y]}`.
+  - **Drop pin, poll, survey, word cloud, brainstorm, scale, NPS, feedback,
+    slides** are recognised as no-right-answer blocks: shown with a type badge
+    and a plain note, never highlighted, never auto-answered.
+  - DOM fallbacks when the socket is unavailable: text input + submit, slider
+    marker + submit, jumble `ArrowUp` swaps + submit, pin viewBox pan + submit.
+- **Quiz tab and deck search cover every type:** `parseQuiz` keeps every
+  block (non-scored included) with its type, slider range, accepted answers,
+  pin shapes and scale range; the panel lists each with a type badge.
+- **Deck auto-detect by title:** the podium frame's `quizTitle` (and any
+  title a frame carries) triggers a title search when the question-text index
+  misses; the matched deck is cached and shown in the live panel with its
+  title, UUID and lookup status.
+- **Tests:** the jsdom suite parses a 15-type deck, replays recorded jumble
+  frames, checks the slider/open_ended/pin_it/drop_pin/poll payloads, exercises
+  all four DOM fallbacks and the title-based deck detection; the Playwright
+  Chromium + WebKit checks add slider + poll typed payloads.
+- **Still two IPAs:** `AntonCheat-ios.ipa` (ANTON + Kahoot) and
+  `Kahoot-ios.ipa` (Kahoot only), rebuilt at 3.3.6 (build 20).
 
 ## What's new in v3.3.5
 

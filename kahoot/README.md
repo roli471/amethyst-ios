@@ -74,8 +74,26 @@ the correct answer to its `answer-<index>` tile and rings it.
 - A question with a deck question at the same `gameBlockIndex` is only answered
   from the deck when the deck's choices actually overlap the tiles, so slides
   and shuffled decks cannot shift the answer onto the wrong tile.
-- Surveys, polls, word clouds and open-ended blocks are shown but never
-  highlighted or tapped: their choices are flagged correct on the wire.
+- Every block type is classified (`normType`): choice (quiz, true/false,
+  multi-select), order (jumble), number (slider), text (open ended), pin
+  (pin it / drop pin) and non-scored (poll, survey, word cloud, brainstorm,
+  scale, NPS, feedback, content). Non-scored blocks are shown with their type
+  and a note, never highlighted, never auto-answered.
+- Typed answers resolve from the wire or the deck and publish their own
+  payloads on CometD: jumble `{type:"jumble", choice:[orderedIndexes]}`,
+  slider `{type:"slider", choice:number}`, open ended
+  `{type:"open_ended", text}`, pin it `{type:"pin_it", pin:{x,y},
+  choice:[x,y]}`, drop pin `{type:"drop_pin", pin:{x,y}}`. Slider targets
+  come from `choiceRange`; pin targets are the centroid of `choiceShapes`
+  (rect, ellipse, polygon) scaled by the cropped image size; jumble order
+  comes from the deck or a reveal's `correctChoices` ordering.
+- DOM fallbacks when the socket is unavailable: text input (React-tracked
+  value) + `text-answer-submit`, slider `data-is-correct` marker +
+  `slider-submit`, jumble `ArrowUp` swaps + `jumble-submit-button`, pin
+  SVG viewBox pan + `pin-board-answer-submit`.
+- Deck auto-detect: a frame's `quizTitle` (podium) or the current question
+  text triggers a public-deck search; the matched deck is cached, shown in the
+  live panel with title, UUID and status, and used for later questions.
 - Tapping goes through React's own `onClick` prop (`__reactProps$*`), because
   the player drops synthetic clicks on production: every handler checks
   `e.isTrusted`, so `el.click()` selects nothing.
@@ -101,10 +119,11 @@ the correct answer to its `answer-<index>` tile and rings it.
   socket already exists, and it knows when the player already answered.
 - Choices are matched by their original `answer-N` index first, then by text
   with the shape glyph stripped — the player shuffles the display order.
-- Reveal frames (`correctChoices` indexes) teach a local answer table (single
-  and multi-select); a replay of the same deck highlights and answers from it
-  even though every live question frame after the lobby is flag-less. Jumble
-  orderings and polls are never learned.
+- Reveal frames teach a local answer table: `correctChoices` indexes for
+  single and multi-select, the tile ordering for jumble, `text` for open
+  ended, `pin` for pin blocks. A replay of the same deck highlights and
+  answers from it even though every live question frame after the lobby is
+  flag-less. Polls, surveys and other non-scored blocks are never learned.
 - Multi-select questions publish the array of correct wire indexes as
   `multiple_select_quiz` (or tap every correct tile and press Submit as the
   DOM fallback).

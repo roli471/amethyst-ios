@@ -21,8 +21,8 @@
  * Source is split under src/ and stitched by tools/build.mjs.
  */
 
-var VERSION = "0.5.0";
-var BUILD_TAG = "amethyst-kahoot.0.5.0";
+var VERSION = "0.6.0";
+var BUILD_TAG = "amethyst-kahoot.0.6.0";
 
 if (window.__amethystKahootLoaded) {
   if (document.getElementById("amethyst-kahoot-host")) return;
@@ -72,6 +72,8 @@ var state = {
   lastQuestion: "",
   lastChoices: [],
   lastType: "",
+  lastAnswer: null,
+  lastMeta: null,
   questionIndex: null,
   lastIndex: null,
   deckPool: [],
@@ -81,12 +83,16 @@ var state = {
   tappedVia: "",
   highlighted: "",
   markedEls: [],
+  markedOverlays: [],
   questionSignature: "",
   questionKey: "",
   questionAt: 0,
   answerSource: "",
   storeFound: false,
   deckUuid: "",
+  quizTitle: "",
+  detectedDeck: null,
+  deckStatus: "",
   lastFrame: null,
   history: [],
   /* quiz */
@@ -205,21 +211,48 @@ function learnSave() {
 function learnAnswer(question, answerText) {
   var key = norm(question);
   if (!key || !answerText) return;
-  if (state.learned[key] === answerText) return;
+  var cur = state.learned[key];
+  if (cur === answerText) return;
+  if (cur && typeof cur === "object" && cur.answer === answerText) return;
   state.learned[key] = answerText;
   learnSave();
 }
 
-function learnedAnswer(question) {
+function learnTyped(question, entry) {
   var key = norm(question);
-  if (!key) return "";
+  if (!key || !entry || typeof entry !== "object") return;
+  state.learned[key] = entry;
+  learnSave();
+}
+
+/* legacy entries are plain "answer / answer" strings; typed entries carry a
+   kind (order, number, text, pin, choice, choices) */
+function learnedEntry(question) {
+  var key = norm(question);
+  if (!key) return null;
   var direct = state.learned[key];
-  if (direct) return direct;
+  if (direct) {
+    if (typeof direct === "string") return { kind: "text", answer: direct };
+    if (typeof direct === "object" && direct.kind) return direct;
+  }
   var keys = Object.keys(state.learned);
   for (var i = 0; i < keys.length; i++) {
-    if (keys[i] && key.indexOf(keys[i]) !== -1) return state.learned[keys[i]];
+    if (keys[i] && key.indexOf(keys[i]) !== -1) {
+      var hit = state.learned[keys[i]];
+      if (typeof hit === "string") return { kind: "text", answer: hit };
+      if (hit && typeof hit === "object" && hit.kind) return hit;
+    }
   }
-  return "";
+  return null;
+}
+
+function learnedAnswer(question) {
+  var entry = learnedEntry(question);
+  if (!entry) return "";
+  if (entry.kind === "choice" || entry.kind === "choices" || entry.kind === "text") {
+    return entry.answer || entry.label || "";
+  }
+  return entry.label || entry.answer || "";
 }
 
 /* ---------- live game: socket frames, choices, tapping ---------- */
@@ -339,6 +372,84 @@ function choiceList(raw) {
   return out;
 }
 
+/* typed metadata carried by a frame: slider ranges, pin shapes, scale labels */
+function metaFromNode(node) {
+  if (!node || typeof node !== "object") return {};
+  var meta = {};
+  var start = node.minRange != null ? Number(node.minRange)
+    : (node.choiceRange && node.choiceRange.start != null ? Number(node.choiceRange.start) : NaN);
+  var end = node.maxRange != null ? Number(node.maxRange)
+    : (node.choiceRange && node.choiceRange.end != null ? Number(node.choiceRange.end) : NaN);
+  if (isFinite(start) && isFinite(end)) {
+    var cr = node.choiceRange || {};
+    var step = node.step != null ? Number(node.step) : (cr.step != null ? Number(cr.step) : 1);
+    if (!isFinite(step) || step <= 0) step = 1;
+    var correct = cr.correct != null ? Number(cr.correct)
+      : (node.correctAnswer != null ? Number(node.correctAnswer)
+        : (node.correct != null && typeof node.correct === "number" ? node.correct : NaN));
+    meta.slider = {
+      start: start,
+      end: end,
+      step: step,
+      unit: String(node.unit != null ? node.unit : (cr.unit != null ? cr.unit : ""))
+    };
+    if (isFinite(correct)) meta.slider.correct = correct;
+    var tol = cr.tolerance != null ? Number(cr.tolerance)
+      : (node.tolerance != null ? Number(node.tolerance) : NaN);
+    if (isFinite(tol)) meta.slider.tolerance = tol;
+  }
+  if (Array.isArray(node.choiceShapes)) {
+    meta.shapes = shapeList(node.choiceShapes);
+  }
+  if (node.imageMetadata) {
+    var size = imageSizeOf(node);
+    if (size.width > 0) meta.imageWidth = size.width;
+    if (size.height > 0) meta.imageHeight = size.height;
+  }
+  if (node.image && typeof node.image === "string") meta.image = node.image;
+  if (node.scaleRange || node.scaleType || node.startLabelText || node.endLabelText) {
+    var sr = node.scaleRange || {};
+    meta.range = {
+      start: Number(sr.start != null ? sr.start : 1),
+      end: Number(sr.end != null ? sr.end : 5),
+      startLabel: node.startLabelText || sr.startLabelText || "",
+      endLabel: node.endLabelText || sr.endLabelText || "",
+      labelType: sr.labelType || "",
+      scaleType: sr.type || node.scaleType || ""
+    };
+  }
+  if (typeof node.description === "string" && node.description) {
+    meta.description = htmlToText(node.description).trim();
+  }
+  return meta;
+}
+
+function mergeMeta(prev, incoming) {
+  var out = {};
+  var k;
+  prev = prev || {};
+  incoming = incoming || {};
+  for (k in prev) if (Object.prototype.hasOwnProperty.call(prev, k)) out[k] = prev[k];
+  for (k in incoming) {
+    if (!Object.prototype.hasOwnProperty.call(incoming, k)) continue;
+    var v = incoming[k];
+    if (v == null) continue;
+    if (k === "slider" && v && typeof v === "object") {
+      var old = out.slider || {};
+      var merged = {};
+      var sk;
+      for (sk in old) if (Object.prototype.hasOwnProperty.call(old, sk)) merged[sk] = old[sk];
+      for (sk in v) if (Object.prototype.hasOwnProperty.call(v, sk) && v[sk] !== undefined) merged[sk] = v[sk];
+      out.slider = merged;
+    } else if (k === "shapes" && Array.isArray(v)) {
+      if (v.length) out.shapes = v;
+    } else if (v !== "" || out[k] === undefined) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 /* Frames carry the question in several shapes across player versions, so walk
    the object and collect anything that looks like { title, choices[] }.
    The player's CometD payload is double-encoded: the Bayeux envelope holds
@@ -374,6 +485,7 @@ function collectQuestions(node, out, depth) {
   for (var u = 0; u < choices.length; u++) {
     if (norm(choices[u].answer)) { usable = true; break; }
   }
+  var rawType = node.type || node.gameBlockType || "";
   if (question || usable) {
     var marked = choices;
     var indexes = correctIndexes(node);
@@ -389,12 +501,15 @@ function collectQuestions(node, out, depth) {
         });
       }
     }
+    var meta = metaFromNode(node);
+    if (rawType) meta.type = normType(rawType);
     out.push({
       question: question,
       choices: marked,
-      type: node.type || node.gameBlockType || "",
+      type: rawType,
       index: typeof node.gameBlockIndex === "number" ? node.gameBlockIndex : null,
-      questionIndex: typeof node.questionIndex === "number" ? node.questionIndex : null
+      questionIndex: typeof node.questionIndex === "number" ? node.questionIndex : null,
+      meta: meta
     });
   }
 
@@ -452,9 +567,10 @@ function noteAction(serverId) {
   }
 }
 
-/* The reveal frame names the right choice by its wire index
-   (`correctChoices: [1]`). Bank it so a restart of the same deck answers
-   straight from the socket without a deck lookup. */
+/* The reveal frame names the right answer: `correctChoices` holds wire
+   indexes for choice types, an ordering of tile indexes for jumble, and
+   `text`/`pin` carry the accepted answer for open-ended and pin blocks. Bank
+   it so a restart of the same deck answers straight from the socket. */
 function noteReveal(data) {
   if (!data || data.id !== 8) return;
   var content = data.content;
@@ -466,11 +582,46 @@ function noteReveal(data) {
     }
   }
   if (!content || typeof content !== "object") return;
-  /* jumble's correctChoices is an ordering of tiles, not "these are right";
-     poll/survey has no right answer */
-  if (/jumble|poll|survey|open_ended|word_cloud/i.test(String(content.type || state.lastType || ""))) return;
+  if (!state.lastQuestion) return;
+  var type = normType(content.type || state.lastType || "");
+  if (isNonScoredType(type)) return;
+
+  if (isOrderType(type)) {
+    var order = correctIndexes(content);
+    if (!order || order.length < 2 || order.length !== state.lastChoices.length) return;
+    var values = [];
+    for (var o = 0; o < order.length; o++) {
+      var tile = state.lastChoices[order[o]];
+      values.push(tile && tile.answer ? tile.answer : "");
+    }
+    if (values.join("")) {
+      learnTyped(state.lastQuestion, { kind: "order", order: order, values: values, label: values.join(" \u2192 ") });
+      dlog("learned order from reveal", values.join(" \u2192 "));
+    }
+    return;
+  }
+
+  if (isTextType(type)) {
+    var accepted = typeof content.text === "string" && content.text ? content.text : "";
+    if (accepted) {
+      learnTyped(state.lastQuestion, { kind: "text", accepted: [accepted], answer: accepted, label: accepted });
+      dlog("learned text from reveal", accepted);
+    }
+    return;
+  }
+
+  if (isPinType(type)) {
+    var pin = content.pin && typeof content.pin === "object" ? content.pin : null;
+    if (pin && isFinite(Number(pin.x)) && isFinite(Number(pin.y))) {
+      var p = { x: Number(pin.x), y: Number(pin.y) };
+      learnTyped(state.lastQuestion, { kind: "pin", pin: p, label: p.x + "%, " + p.y + "%" });
+    }
+    return;
+  }
+
+  if (!isChoiceType(type)) return;
   var idx = correctIndexes(content);
-  if (!idx || !idx.length || !state.lastChoices.length || !state.lastQuestion) return;
+  if (!idx || !idx.length || !state.lastChoices.length) return;
   var names = [];
   for (var i = 0; i < idx.length; i++) {
     var choice = state.lastChoices[idx[i]];
@@ -504,10 +655,33 @@ function sniffQuizId(text) {
   if (m[1] === state.deckUuid) return;
   state.deckUuid = m[1];
   deckTried = "";
+  noteDetectedDeck(m[1], state.quizTitle || "", "frame");
+}
+
+/* the podium frame names the deck (`quizTitle`); a deck search by title can
+   identify the quiz when the question-text index misses */
+function sniffQuizTitle(text) {
+  if (!text || typeof text !== "string") return;
+  var m = text.match(/"quizTitle"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+  if (!m || !m[1]) return;
+  var title = m[1];
+  try {
+    title = JSON.parse('"' + m[1] + '"');
+  } catch (e) {}
+  title = htmlToText(title).trim();
+  if (!title || title === state.quizTitle) return;
+  state.quizTitle = title;
+  if (state.detectedDeck && !state.detectedDeck.title) {
+    state.detectedDeck.title = title;
+    paintLive();
+  }
 }
 
 function ingestFrame(text) {
-  sniffQuizId(typeof text === "string" ? text : "");
+  if (typeof text === "string") {
+    sniffQuizId(text);
+    sniffQuizTitle(text);
+  }
   var packets = parseFrame(text);
   if (!packets.length) return [];
   var found = [];
@@ -541,7 +715,13 @@ function ingestFrame(text) {
   }
   state.frames++;
   state.lastPacketAt = Date.now();
-  if (rich) state.lastFrame = rich;
+  if (rich) {
+    state.lastFrame = rich;
+    if (rich.quizTitle && rich.quizTitle !== state.quizTitle) {
+      state.quizTitle = rich.quizTitle;
+      if (state.detectedDeck && !state.detectedDeck.title) state.detectedDeck.title = rich.quizTitle;
+    }
+  }
   if (!found.length) {
     var newBlock = rich && rich.index != null &&
       (state.lastIndex == null || String(rich.index) !== String(state.lastIndex));
@@ -594,6 +774,7 @@ function surveyFrame(data) {
     type: content.type || content.gameBlockType || "",
     index: typeof content.gameBlockIndex === "number" ? content.gameBlockIndex : null,
     count: Array.isArray(content.choices) ? content.choices.length : 0,
+    quizTitle: typeof content.quizTitle === "string" ? htmlToText(content.quizTitle).trim() : "",
     keys: Object.keys(content).slice(0, 24)
   };
 }
@@ -691,21 +872,57 @@ function storeQuestion() {
   if (!gs || !gs.gameBlockState) return null;
   var gb = gs.gameBlockState;
   var question = gb.question || {};
-  if (!Array.isArray(question.choices) || !question.choices.length) return null;
+  var type = normType(gb.gameBlockType || "");
   var choices = [];
-  for (var i = 0; i < question.choices.length; i++) {
-    var item = choiceFrom(question.choices[i], i);
-    if (item) choices.push(item);
+  if (Array.isArray(question.choices)) {
+    for (var i = 0; i < question.choices.length; i++) {
+      var item = choiceFrom(question.choices[i], i);
+      if (item) choices.push(item);
+    }
   }
-  if (!choices.length) return null;
+  var title = htmlToText(gb.gameBlockTitle || question.title || question.question || "");
+  if (!title && !choices.length) return null;
+  if (!choices.length && isChoiceType(type)) return null;
+  var meta = {};
+  if (gb.slider && typeof gb.slider === "object") {
+    meta.slider = {
+      start: Number(gb.slider.start),
+      end: Number(gb.slider.end),
+      step: Number(gb.slider.step) || 1,
+      unit: gb.slider.unit != null ? String(gb.slider.unit) : ""
+    };
+  }
+  if (gb.scale && typeof gb.scale === "object") {
+    meta.range = {
+      start: Number(gb.scale.start != null ? gb.scale.start : 1),
+      end: Number(gb.scale.end != null ? gb.scale.end : 5),
+      startLabel: gb.scale.startLabelText || "",
+      endLabel: gb.scale.endLabelText || "",
+      labelType: gb.scale.labelType || "",
+      scaleType: gb.scale.type || ""
+    };
+  }
+  var shapes = gb.choiceShapes || question.choiceShapes;
+  if (Array.isArray(shapes)) meta.shapes = shapeList(shapes);
+  if (question.imageMetadata) {
+    var size = imageSizeOf(question);
+    if (size.width > 0) meta.imageWidth = size.width;
+    if (size.height > 0) meta.imageHeight = size.height;
+  }
+  if (typeof question.image === "string") meta.image = question.image;
+  if (typeof gb.gameBlockDescription === "string" && gb.gameBlockDescription) {
+    meta.description = htmlToText(gb.gameBlockDescription).trim();
+  }
+  if (type) meta.type = type;
   return {
-    question: htmlToText(gb.gameBlockTitle || question.title || question.question || ""),
+    question: title,
     choices: choices,
     type: gb.gameBlockType || "",
     index: typeof gs.questionNumber === "number" ? gs.questionNumber
       : (typeof gs.gameBlockIndex === "number" ? gs.gameBlockIndex : null),
     count: Number(gb.currentQuestionAnswerCount) || 0,
-    allowed: Number(gb.numberOfAnswersAllowed) || 1
+    allowed: Number(gb.numberOfAnswersAllowed) || 1,
+    meta: meta
   };
 }
 
@@ -713,8 +930,7 @@ function syncStore() {
   var q = storeQuestion();
   if (!q) return false;
   if (!q.question && !q.choices.length) return false;
-  var already = sameQuestion(q.question, q.index) &&
-    state.lastChoices.some(function (c) { return c.correct; });
+  var already = sameQuestion(q.question, q.index) && !!currentAnswer();
   if (already) {
     /* the player answered on its own — stop the auto tap before it fires */
     if (q.allowed > 0 && q.count >= q.allowed && !state.answered) {
@@ -862,12 +1078,36 @@ function sniffStorageQuizId() {
 var deckTried = "";
 var deckBusy = false;
 
+function noteDetectedDeck(uuid, title, source) {
+  var id = uuid || "";
+  var name = title || "";
+  if (!id && !name) return;
+  var prev = state.detectedDeck || {};
+  if (prev.uuid === id && prev.title === name && prev.source === source && prev.status === "found") return;
+  state.detectedDeck = {
+    uuid: id || prev.uuid || "",
+    title: name || prev.title || "",
+    source: source || prev.source || "",
+    status: "found",
+    at: Date.now()
+  };
+  if (id) state.deckUuid = id;
+  if (name) state.quizTitle = name;
+  paintLive();
+}
+
+function setDeckStatus(status) {
+  state.deckStatus = status || "";
+  paintLive();
+}
+
 function loadDeckForSolo(uuid) {
   /* on kahoot.it the player already reads /rest/kahoots/<uuid> same-origin */
   return fetchJson("/rest/kahoots/" + encodeURIComponent(uuid) + "?checkValid=true").then(function (raw) {
     state.quiz = parseQuiz(raw);
     if (!state.quiz.uuid) state.quiz.uuid = uuid;
     seedPoolFromQuiz(state.quiz);
+    noteDetectedDeck(state.quiz.uuid, state.quiz.title, "solo");
     paintQuiz();
     return state.quiz;
   });
@@ -879,6 +1119,7 @@ function ensureDeckForQuestion() {
   if (!uuid || uuid === deckTried) return;
   deckTried = uuid;
   deckBusy = true;
+  setDeckStatus("loading");
   var done = function () {
     deckBusy = false;
     resolveCurrentFromTables();
@@ -936,8 +1177,20 @@ function deckBase() {
   return isPlayerHost() ? "/rest/kahoots" : QUIZ_API;
 }
 
+function blockHasAnswer(block) {
+  if (!block) return false;
+  if (block.answer) return true;
+  if (block.kind) return true;
+  if (Array.isArray(block.choices)) {
+    for (var i = 0; i < block.choices.length; i++) {
+      if (block.choices[i] && block.choices[i].correct) return true;
+    }
+  }
+  return false;
+}
+
 function poolAdd(block) {
-  if (!block || !block.normQ || !block.answer) return;
+  if (!block || !block.normQ) return;
   var list = deckPool[block.normQ] || (deckPool[block.normQ] = []);
   for (var i = 0; i < list.length; i++) {
     if (list[i].uuid === block.uuid) return;
@@ -946,50 +1199,25 @@ function poolAdd(block) {
 }
 
 /* split a raw /rest/kahoots/<uuid> file into searchable blocks, keeping the
-   original choice order (the order the wire would send) */
+   original choice order (the order the wire would send) and every typed
+   answer (jumble order, slider target, accepted text, pin shapes) */
 function harvestRawDeck(uuid, raw) {
   if (!raw || typeof raw !== "object") return null;
   var key = uuid || raw.uuid || "";
   if (key && deckKnown[key]) return deckKnown[key];
-  var questions = Array.isArray(raw.questions) ? raw.questions : [];
+  var parsed = parseQuiz(raw);
+  if (key && !parsed.uuid) parsed.uuid = key;
+  var deckTitle = parsed.title;
   var blocks = [];
-  for (var i = 0; i < questions.length; i++) {
-    var q = questions[i] || {};
-    var question = htmlToText(q.question != null ? q.question : (q.title || "")).trim();
-    var normQ = norm(question);
-    if (!normQ) continue;
-    var rawChoices = Array.isArray(q.choices) ? q.choices : [];
-    var choices = [];
-    for (var c = 0; c < rawChoices.length; c++) {
-      var ch = rawChoices[c] || {};
-      var ans = htmlToText(ch.answer != null ? ch.answer : (ch.text != null ? ch.text : "")).trim();
-      if (!ans) continue;
-      choices.push({ answer: ans, correct: ch.correct === true });
-    }
-    var right = [];
-    for (var j = 0; j < choices.length; j++) if (choices[j].correct) right.push(choices[j].answer);
-    var block = {
-      uuid: key,
-      deckTitle: htmlToText(raw.title || "").trim(),
-      question: question,
-      normQ: normQ,
-      choices: choices,
-      answer: right.join(" / "),
-      type: String(q.type || "quiz")
-    };
-    blocks.push(block);
-    poolAdd(block);
+  for (var i = 0; i < parsed.questions.length; i++) {
+    var q = parsed.questions[i];
+    q.uuid = key;
+    q.deckTitle = deckTitle;
+    q.normQ = norm(q.question);
+    blocks.push(q);
+    poolAdd(q);
   }
-  var parsed = { uuid: key, title: htmlToText(raw.title || "").trim(), count: blocks.length, questions: [] };
-  for (var b = 0; b < blocks.length; b++) {
-    parsed.questions.push({
-      question: blocks[b].question,
-      choices: blocks[b].choices,
-      answer: blocks[b].answer,
-      type: blocks[b].type
-    });
-  }
-  var deck = { uuid: key, title: parsed.title, parsed: parsed, blocks: blocks };
+  var deck = { uuid: key, title: deckTitle, parsed: parsed, blocks: blocks };
   if (key) deckKnown[key] = deck;
   return deck;
 }
@@ -1001,21 +1229,11 @@ function seedPoolFromQuiz(quiz) {
   for (var i = 0; i < quiz.questions.length; i++) {
     var q = quiz.questions[i] || {};
     var normQ = norm(q.question || "");
-    if (!normQ || !q.answer) continue;
-    var choices = [];
-    for (var c = 0; c < (q.choices || []).length; c++) {
-      var ch = q.choices[c] || {};
-      choices.push({ answer: ch.answer || "", correct: ch.correct === true });
-    }
-    poolAdd({
-      uuid: uuid,
-      deckTitle: quiz.title || "",
-      question: q.question || "",
-      normQ: normQ,
-      choices: choices,
-      answer: q.answer,
-      type: String(q.type || "quiz")
-    });
+    if (!normQ) continue;
+    if (!q.uuid) q.uuid = uuid;
+    if (!q.deckTitle) q.deckTitle = quiz.title || "";
+    if (!q.normQ) q.normQ = normQ;
+    poolAdd(q);
   }
 }
 
@@ -1031,7 +1249,7 @@ function poolBlockByQuestion(question) {
   }
   if (wire.length) {
     for (var i = 0; i < list.length; i++) {
-      var opts = list[i].choices;
+      var opts = list[i].choices || [];
       if (opts.length !== wire.length) continue;
       var same = true;
       for (var c = 0; c < opts.length; c++) {
@@ -1040,12 +1258,16 @@ function poolBlockByQuestion(question) {
       if (same) return list[i];
     }
     for (var j = 0; j < list.length; j++) {
+      var jopts = list[j].choices || [];
       var overlap = 0;
-      for (var x = 0; x < list[j].choices.length; x++) {
-        if (wire.indexOf(norm(list[j].choices[x].answer)) !== -1) overlap++;
+      for (var x = 0; x < jopts.length; x++) {
+        if (wire.indexOf(norm(jopts[x].answer)) !== -1) overlap++;
       }
       if (overlap >= Math.min(2, wire.length)) return list[j];
     }
+  }
+  for (var k = 0; k < list.length; k++) {
+    if (blockHasAnswer(list[k])) return list[k];
   }
   return list[0];
 }
@@ -1079,39 +1301,116 @@ function probeDeck(uuid, target) {
 function poolHasExact(deck, target) {
   if (!deck || !deck.blocks) return false;
   for (var i = 0; i < deck.blocks.length; i++) {
-    if (deck.blocks[i].normQ === target && deck.blocks[i].answer) return true;
+    if (deck.blocks[i].normQ === target && blockHasAnswer(deck.blocks[i])) return true;
   }
   return false;
 }
 
 function probeDeckList(uuids, at, target) {
-  if (at >= uuids.length) return Promise.resolve(false);
+  if (at >= uuids.length) return Promise.resolve("");
   return probeDeck(uuids[at], target).then(function (hit) {
-    if (hit) return true;
+    if (hit) return uuids[at];
     return probeDeckList(uuids, at + 1, target);
   });
 }
 
-function deckNotFound(hit) {
+function deckNotFound(hit, matchedUuid) {
   deckSearchBusy = false;
   var queued = deckSearchQueued;
   deckSearchQueued = "";
   if (hit) {
     var block = poolBlockByQuestion(state.lastQuestion);
-    var foundDeck = block && deckKnown[block.uuid];
-    if (foundDeck && foundDeck.parsed) {
-      if (!state.quiz) {
+    var foundDeck = (matchedUuid && deckKnown[matchedUuid]) || (block && deckKnown[block.uuid]);
+    if (foundDeck) {
+      if (!state.quiz && foundDeck.parsed) {
         state.quiz = foundDeck.parsed;
         paintQuiz();
       }
-      if (!state.deckUuid) state.deckUuid = foundDeck.uuid;
+      noteDetectedDeck(foundDeck.uuid, foundDeck.title, "search");
     }
-    dlog("deck found by search", block ? block.deckTitle : "");
+    state.deckStatus = "found";
+    dlog("deck found by search", foundDeck ? foundDeck.title : (block ? block.deckTitle : ""));
     resolveCurrentFromTables();
     paintLive();
+    if (queued && queued !== state.lastQuestion) {
+      try { searchDeckForQuestion(queued); } catch (e) {}
+    }
+    return;
   }
   if (queued && queued !== state.lastQuestion) {
     try { searchDeckForQuestion(queued); } catch (e) {}
+    return;
+  }
+  setDeckStatus(state.detectedDeck ? "partial" : "none");
+  if (state.quizTitle && !state.quiz) {
+    try { searchDeckByTitle(); } catch (e) {}
+  }
+}
+
+/* the podium frame names the deck (`quizTitle`); when the question-text index
+   misses, search the title and accept the candidate that matches it or that
+   contains the current question */
+var deckTitleTried = "";
+
+function searchDeckByTitle() {
+  var title = state.quizTitle;
+  if (!title || state.quiz || deckSearchBusy) return;
+  var target = norm(title);
+  if (!target || deckTitleTried === target) return;
+  if (state.detectedDeck && state.detectedDeck.uuid) return;
+  deckTitleTried = target;
+  deckSearchBusy = true;
+  setDeckStatus("searching");
+  var finish = function (foundDeck) {
+    deckSearchBusy = false;
+    if (foundDeck) {
+      if (!state.quiz && foundDeck.parsed) {
+        state.quiz = foundDeck.parsed;
+        paintQuiz();
+      }
+      noteDetectedDeck(foundDeck.uuid, foundDeck.title, "title");
+      state.deckStatus = "found";
+      resolveCurrentFromTables();
+    } else {
+      setDeckStatus(state.detectedDeck ? "partial" : "none");
+    }
+    paintLive();
+  };
+  try {
+    fetchJson(deckBase() + "?query=" + encodeURIComponent(title) + "&limit=10").then(function (res) {
+      var entities = res && Array.isArray(res.entities) ? res.entities : (Array.isArray(res) ? res : []);
+      var uuids = [];
+      for (var i = 0; i < entities.length && uuids.length < 10; i++) {
+        var card = entities[i] && entities[i].card ? entities[i].card : entities[i];
+        if (card && card.uuid && uuids.indexOf(card.uuid) === -1) uuids.push(card.uuid);
+      }
+      var step = function (at) {
+        if (at >= uuids.length) return Promise.resolve(null);
+        var uuid = uuids[at];
+        if (deckKnown[uuid]) {
+          var known = deckKnown[uuid];
+          if (norm(known.title) === target) return Promise.resolve(known);
+          return step(at + 1);
+        }
+        return fetchJson(deckBase() + "/" + encodeURIComponent(uuid)).then(function (raw) {
+          var deck = harvestRawDeck(uuid, raw);
+          if (!deck) return step(at + 1);
+          var sameTitle = norm(deck.title) === target;
+          var hasQuestion = !!(state.lastQuestion && poolHasExact(deck, norm(state.lastQuestion)));
+          if (sameTitle || hasQuestion) return deck;
+          return step(at + 1);
+        }).catch(function () {
+          return step(at + 1);
+        });
+      };
+      return step(0);
+    }).then(function (deck) {
+      finish(deck || null);
+    }, function () {
+      finish(null);
+    });
+  } catch (e) {
+    finish(null);
   }
 }
 
@@ -1136,10 +1435,11 @@ function searchDeckForQuestion(question) {
   var target = norm(title);
   if (state.quiz && state.quiz.questions) {
     for (var qi = 0; qi < state.quiz.questions.length; qi++) {
-      if (norm(state.quiz.questions[qi].question) === target && state.quiz.questions[qi].answer) return;
+      if (norm(state.quiz.questions[qi].question) === target && blockHasAnswer(state.quiz.questions[qi])) return;
     }
   }
-  if (poolBlockByQuestion(title)) return;
+  var pooledBlock = poolBlockByQuestion(title);
+  if (pooledBlock && blockHasAnswer(pooledBlock)) return;
   if (deckSearchBusy) {
     deckSearchQueued = title;
     return;
@@ -1148,12 +1448,16 @@ function searchDeckForQuestion(question) {
   if (deckSearchTried[target] && now - deckSearchTried[target] < 60000) return;
   deckSearchTried[target] = now;
   deckSearchBusy = true;
+  setDeckStatus("searching");
   var queries = [title];
   var words = searchKeywords(title);
   if (words && norm(words) !== target) queries.push(words);
+  if (state.quizTitle && norm(state.quizTitle) !== target && norm(state.quizTitle) !== norm(words)) {
+    queries.push(state.quizTitle);
+  }
 
   var runQuery = function (qi) {
-    if (qi >= queries.length) return Promise.resolve(false);
+    if (qi >= queries.length) return Promise.resolve("");
     try {
       var url = deckBase() + "?query=" + encodeURIComponent(queries[qi]) + "&limit=8";
       return fetchJson(url).then(function (res) {
@@ -1165,8 +1469,8 @@ function searchDeckForQuestion(question) {
           if (card && card.uuid && uuids.indexOf(card.uuid) === -1) uuids.push(card.uuid);
         }
         if (!uuids.length) return runQuery(qi + 1);
-        return probeDeckList(uuids, 0, target).then(function (hit) {
-          if (hit) return true;
+        return probeDeckList(uuids, 0, target).then(function (hitUuid) {
+          if (hitUuid) return hitUuid;
           return runQuery(qi + 1);
         });
       }).catch(function () {
@@ -1174,7 +1478,7 @@ function searchDeckForQuestion(question) {
       });
     } catch (e) {
       /* fetch missing or blocked: fail quiet, the next frame retries */
-      return Promise.resolve(false);
+      return Promise.resolve("");
     }
   };
 
@@ -1182,19 +1486,19 @@ function searchDeckForQuestion(question) {
   try {
     start = runQuery(0);
   } catch (e2) {
-    start = Promise.resolve(false);
+    start = Promise.resolve("");
   }
-  Promise.resolve(start).then(function (hit) {
-    deckNotFound(hit);
+  Promise.resolve(start).then(function (hitUuid) {
+    deckNotFound(!!hitUuid, hitUuid);
   }, function () {
-    deckNotFound(false);
+    deckNotFound(false, "");
   });
 }
 
 /* every candidate deck for this question from the pool; the text-indexed one
    first, then index-aligned beds in already probed decks */
 function poolBlockByIndex() {
-  if (state.lastIndex == null || !state.lastChoices.length) return null;
+  if (state.lastIndex == null) return null;
   var wire = [];
   for (var w = 0; w < state.lastChoices.length; w++) {
     if (state.lastChoices[w] && state.lastChoices[w].answer) wire.push(norm(state.lastChoices[w].answer));
@@ -1204,7 +1508,7 @@ function poolBlockByIndex() {
     var deck = deckKnown[uuid];
     if (!deck || !deck.blocks) continue;
     var block = deck.blocks[state.lastIndex];
-    if (!block || !block.answer || block.choices.length !== wire.length) continue;
+    if (!block || !blockHasAnswer(block) || (block.choices || []).length !== wire.length) continue;
     var hits = 0;
     for (var c = 0; c < block.choices.length; c++) {
       if (wire.indexOf(norm(block.choices[c].answer)) !== -1) hits++;
@@ -1216,37 +1520,60 @@ function poolBlockByIndex() {
 
 /* a self-paced game numbers its blocks; the deck file may include slides, so
    an index guess is only trusted when the deck's choices overlap the tiles */
-function deckAnswerByIndex() {
-  if (!state.quiz || state.lastIndex == null || !state.lastChoices.length) return "";
+function deckBlockByIndex() {
+  if (!state.quiz || state.lastIndex == null) return null;
   var q = state.quiz.questions[state.lastIndex];
   if (!q && state.quiz.questions.length) q = state.quiz.questions[state.lastIndex - 1];
-  if (!q || !q.answer) return "";
-  var hits = 0;
-  for (var i = 0; i < state.lastChoices.length; i++) {
-    for (var c = 0; c < q.choices.length; c++) {
-      if (norm(q.choices[c].answer) === norm(state.lastChoices[i].answer)) {
-        hits++;
-        break;
+  if (!q || !blockHasAnswer(q)) return null;
+  if (isChoiceType(q.type) && q.choices && q.choices.length && state.lastChoices.length) {
+    var hits = 0;
+    for (var i = 0; i < state.lastChoices.length; i++) {
+      for (var c = 0; c < q.choices.length; c++) {
+        if (norm(q.choices[c].answer) === norm(state.lastChoices[i].answer)) {
+          hits++;
+          break;
+        }
       }
     }
+    if (hits < Math.min(2, state.lastChoices.length)) return null;
   }
-  return hits >= Math.min(2, state.lastChoices.length) ? q.answer : "";
+  return q;
+}
+
+function deckAnswerByIndex() {
+  var q = deckBlockByIndex();
+  return q && q.answer ? q.answer : "";
 }
 
 function fillChoicesFromBlock(block) {
   if (!block || !block.choices || !block.choices.length) return false;
   var filled = [];
   for (var f = 0; f < block.choices.length; f++) {
+    var right = false;
+    if (block.kind === "choice" || block.kind === "choices") {
+      right = (block.correctIndexes || []).indexOf(f) !== -1;
+    } else {
+      right = block.choices[f].correct === true;
+    }
     filled.push({
       answer: block.choices[f].answer,
       html: block.choices[f].answer,
-      correct: block.choices[f].correct === true,
+      correct: right,
       index: f,
       hasImage: false
     });
   }
-  if (!filled.some(function (c) { return c.correct; })) return false;
+  if (block.kind === "order") {
+    for (var o = 0; o < filled.length; o++) filled[o].correct = false;
+  }
+  var hasRight = filled.some(function (c) { return c.correct; });
+  if (!hasRight && block.kind !== "order") return false;
   state.lastChoices = filled;
+  if (block.kind === "order") {
+    state.lastAnswer = { kind: "order", order: block.order.slice(), label: block.answer, values: block.order.map(function (i) { return block.choices[i].answer; }) };
+  } else {
+    state.lastAnswer = null;
+  }
   state.answerSource = "quiz";
   dlog("blind deck fill", state.lastQuestion, block.answer);
   paintLive();
@@ -1254,55 +1581,298 @@ function fillChoicesFromBlock(block) {
   return true;
 }
 
+/* turn a resolved deck/learned block into the live typed answer */
+function typedFromBlock(block) {
+  if (!block || typeof block !== "object") return null;
+  var type = normType(state.lastType || block.type || "");
+  if (isNonScoredType(type)) return null;
+  if (isOrderType(type)) {
+    if (!block.choices || block.choices.length < 2) return null;
+    var order = [];
+    if (Array.isArray(block.order) && block.order.length === block.choices.length) {
+      order = block.order.slice();
+    } else {
+      for (var i = 0; i < block.choices.length; i++) order.push(i);
+    }
+    var values = [];
+    for (var v = 0; v < order.length; v++) {
+      var ch = block.choices[order[v]];
+      values.push(ch ? ch.answer : "");
+    }
+    if (values.join("").length === 0) return null;
+    return { kind: "order", order: order, values: values, label: values.join(" \u2192 ") };
+  }
+  if (isNumberType(type)) {
+    var slider = block.slider || (block.choiceRange ? block : null);
+    if (slider && slider.correct != null && isFinite(Number(slider.correct))) {
+      var step = Number(slider.step) || 1;
+      var unit = String(slider.unit || "");
+      var value = Number(slider.correct);
+      return { kind: "number", value: value, step: step, unit: unit, label: formatNumber(value, step) + (unit ? " " + unit : "") };
+    }
+    return null;
+  }
+  if (isTextType(type)) {
+    var accepted = Array.isArray(block.accepted) ? block.accepted.slice() : [];
+    if (!accepted.length && block.answer) accepted.push(block.answer);
+    if (!accepted.length) return null;
+    return { kind: "text", accepted: accepted, text: accepted[0], label: accepted[0] };
+  }
+  if (isPinType(type)) {
+    var pin = block.pin || null;
+    if (!pin && block.shapes && block.shapes.length) {
+      pin = pinTargetFromShapes(block.shapes, block.imageWidth, block.imageHeight);
+    }
+    if (!pin || !isFinite(Number(pin.x)) || !isFinite(Number(pin.y))) return null;
+    var p = { x: Number(pin.x), y: Number(pin.y) };
+    return { kind: "pin", pin: p, label: p.x + "%, " + p.y + "%" };
+  }
+  if (isChoiceType(type)) {
+    var right = [];
+    if (Array.isArray(block.correctIndexes) && block.correctIndexes.length) {
+      right = block.correctIndexes.slice();
+    } else if (Array.isArray(block.choices)) {
+      for (var c = 0; c < block.choices.length; c++) if (block.choices[c].correct) right.push(c);
+    }
+    if (!right.length) return null;
+    var names = [];
+    if (block.choices && block.choices.length) {
+      for (var r = 0; r < right.length; r++) {
+        var cc = block.choices[right[r]];
+        if (cc && cc.answer) names.push(cc.answer);
+      }
+    }
+    if (!names.length && block.answer) names = String(block.answer).split(" / ");
+    if (!names.length) return null;
+    return {
+      kind: isMultiSelect(type) ? "choices" : "choice",
+      indexes: right,
+      values: names,
+      label: names.join(" / ")
+    };
+  }
+  return null;
+}
+
+function answerFromDeckBlock(block) {
+  var type = normType(state.lastType || "");
+  if (isChoiceType(type) && block && state.lastChoices.length) {
+    /* match by answer text: deck choice order and the live wire order can
+       differ when the host shuffles answers */
+    var wantNames = [];
+    if (Array.isArray(block.choices) && Array.isArray(block.correctIndexes) && block.correctIndexes.length) {
+      for (var wn = 0; wn < block.correctIndexes.length; wn++) {
+        var dch = block.choices[block.correctIndexes[wn]];
+        if (dch && dch.answer) wantNames.push(dch.answer);
+      }
+    } else if (block.answer) {
+      wantNames = String(block.answer).split(" / ");
+    }
+    if (wantNames.length) {
+      var idxs = [], vals = [];
+      for (var w = 0; w < wantNames.length; w++) {
+        var found = -1;
+        for (var l = 0; l < state.lastChoices.length; l++) {
+          if (norm(state.lastChoices[l].answer) === norm(wantNames[w])) { found = l; break; }
+        }
+        if (found === -1) { idxs = []; break; }
+        idxs.push(found);
+        vals.push(state.lastChoices[found].answer);
+      }
+      if (idxs.length === wantNames.length) {
+        return {
+          kind: isMultiSelect(type) ? "choices" : "choice",
+          indexes: idxs,
+          values: vals,
+          label: vals.join(" / ")
+        };
+      }
+    }
+  }
+  if (isOrderType(type) && block && block.choices && block.choices.length) {
+    /* deck choice order is the correct order; place each deck choice into
+       the live (shuffled) tile list by text */
+    var order = [];
+    for (var i = 0; i < block.choices.length; i++) {
+      var want = norm(block.choices[i].answer);
+      var at = -1;
+      for (var j = 0; j < state.lastChoices.length; j++) {
+        if (norm(state.lastChoices[j].answer) === want) { at = j; break; }
+      }
+      if (at === -1) return null;
+      order.push(at);
+    }
+    if (order.length !== state.lastChoices.length) return null;
+    var values = [];
+    for (var v = 0; v < order.length; v++) {
+      var tile = state.lastChoices[order[v]];
+      values.push(tile && tile.answer ? tile.answer : "");
+    }
+    return { kind: "order", order: order, values: values, label: values.join(" \u2192 ") };
+  }
+  return typedFromBlock(block);
+}
+
+function sameAnswer(a, b) {
+  if (!a || !b) return false;
+  if (a.kind !== b.kind) return false;
+  return a.label === b.label && JSON.stringify(a.order || a.indexes || a.pin || null) ===
+    JSON.stringify(b.order || b.indexes || b.pin || null);
+}
+
+function markChoiceFlags(answer) {
+  if (!answer || !state.lastChoices.length) return;
+  var idxs = Array.isArray(answer.indexes) ? answer.indexes : [];
+  var vals = Array.isArray(answer.values) ? answer.values : [];
+  for (var i = 0; i < state.lastChoices.length; i++) {
+    var c = state.lastChoices[i];
+    var hit = false;
+    if (vals.length) {
+      hit = vals.indexOf(c.answer) !== -1;
+    } else {
+      var wire = typeof c.index === "number" ? c.index : i;
+      hit = idxs.indexOf(wire) !== -1;
+    }
+    if (hit) c.correct = true;
+  }
+}
+
+function applyResolvedAnswer(ans, source, silent) {
+  if (!ans) return false;
+  if (sameAnswer(state.lastAnswer, ans) && state.answerSource === source) return false;
+  state.lastAnswer = ans;
+  state.answerSource = source;
+  if (ans.kind === "choice" || ans.kind === "choices") markChoiceFlags(ans);
+  dlog("resolved from", source, ans.label);
+  if (!silent) {
+    paintLive();
+    highlightAnswer();
+  }
+  return true;
+}
+
 /* fill the current question from the deck / learned table without waiting for
    another frame (the deck arrives asynchronously) */
-function resolveCurrentFromTables() {
+function resolveCurrentFromTables(silent) {
   if (!state.lastQuestion) return false;
-  if (isNonScoredType(state.lastType)) return false;
-  if (!state.lastChoices.length) {
+  var type = normType(state.lastType || "");
+  if (isNonScoredType(type)) return false;
+  var answered = state.lastAnswer && !sameAnswer(state.lastAnswer, null) ? true : false;
+  if (isChoiceType(type) && state.lastChoices.some(function (c) { return c.correct; })) answered = true;
+  if (answered) return false;
+
+  if (isChoiceType(type) && !state.lastChoices.length) {
     /* title-only frame: the pool block (or the loaded deck) has the choices */
     var blind = poolBlockByQuestion(state.lastQuestion) || poolBlockByIndex();
     if (blind && fillChoicesFromBlock(blind)) return true;
     if (state.quiz) {
-      var block = deckQuestionByTitle(state.lastQuestion) ||
-        (state.lastIndex != null ? state.quiz.questions[state.lastIndex] : null) ||
-        (state.lastIndex != null ? state.quiz.questions[state.lastIndex - 1] : null);
+      var block = deckQuestionByTitle(state.lastQuestion) || deckBlockByIndex();
       if (block && block.choices && fillChoicesFromBlock(block)) return true;
     }
   }
-  if (state.lastChoices.some(function (c) { return c.correct; })) return false;
 
-  var answerText = poolAnswer(state.lastQuestion);
-  var source = "quiz";
-  if (!answerText) answerText = answerFromQuiz(state.lastQuestion);
-  if (!answerText) {
-    var byIndex = poolBlockByIndex();
-    if (byIndex && byIndex.answer) answerText = byIndex.answer;
-    if (answerText) source = "quiz-index";
+  /* typed answers from the wire metadata (slider range / pin shapes) */
+  if (type === "slider" || type === "pin_it") {
+    var wireAns = typedFromBlock(state.lastMeta || {});
+    if (wireAns) return applyResolvedAnswer(wireAns, "socket", silent);
   }
-  if (!answerText) {
-    answerText = deckAnswerByIndex();
-    if (answerText) source = "quiz-index";
+
+  var quizBlock = questionFromQuiz(state.lastQuestion);
+  if (quizBlock) {
+    var qa = answerFromDeckBlock(quizBlock);
+    if (qa) return applyResolvedAnswer(qa, "quiz", silent);
   }
-  if (!answerText) {
-    answerText = learnedAnswer(state.lastQuestion);
-    source = "learned";
+
+  var pooled = poolBlockByQuestion(state.lastQuestion);
+  if (pooled) {
+    var pa = answerFromDeckBlock(pooled);
+    if (pa) return applyResolvedAnswer(pa, "quiz", silent);
   }
-  if (!answerText) return false;
-  var parts = answerText.split(" / ");
-  var marked = 0;
-  for (var i = 0; i < state.lastChoices.length; i++) {
-    if (parts.indexOf(state.lastChoices[i].answer) !== -1) {
-      state.lastChoices[i].correct = true;
-      marked++;
+
+  var byIndex = poolBlockByIndex();
+  if (byIndex) {
+    var ba = answerFromDeckBlock(byIndex);
+    if (ba) return applyResolvedAnswer(ba, "quiz-index", silent);
+  }
+
+  var idxBlock = deckBlockByIndex();
+  if (idxBlock) {
+    var da = answerFromDeckBlock(idxBlock);
+    if (da) return applyResolvedAnswer(da, "quiz-index", silent);
+  }
+
+  var known = learnedEntry(state.lastQuestion);
+  if (known) {
+    var la = null;
+    if (isOrderType(type)) {
+      if (known.kind === "order" && Array.isArray(known.order) && known.order.length === state.lastChoices.length) {
+        la = { kind: "order", order: known.order.slice(), values: known.values || [], label: known.label || "" };
+      } else if (Array.isArray(known.values) && state.lastChoices.length) {
+        var ord = [];
+        var ok = true;
+        for (var lv = 0; lv < known.values.length; lv++) {
+          var at = -1;
+          for (var lj = 0; lj < state.lastChoices.length; lj++) {
+            if (norm(state.lastChoices[lj].answer) === norm(known.values[lv])) { at = lj; break; }
+          }
+          if (at === -1) { ok = false; break; }
+          ord.push(at);
+        }
+        if (ok && ord.length === state.lastChoices.length) {
+          la = { kind: "order", order: ord, values: known.values.slice(), label: known.values.join(" \u2192 ") };
+        }
+      }
+    } else if (isNumberType(type)) {
+      if (known.kind === "number" && isFinite(Number(known.value))) {
+        la = { kind: "number", value: Number(known.value), step: known.step || 1, unit: known.unit || "", label: known.label || String(known.value) };
+      }
+    } else if (isTextType(type)) {
+      if (known.kind === "text" && (known.answer || (known.accepted && known.accepted.length))) {
+        var acc = Array.isArray(known.accepted) && known.accepted.length ? known.accepted.slice() : [known.answer];
+        la = { kind: "text", accepted: acc, text: acc[0], label: acc[0] };
+      }
+    } else if (isPinType(type)) {
+      if (known.kind === "pin" && known.pin && isFinite(Number(known.pin.x)) && isFinite(Number(known.pin.y))) {
+        var kp = { x: Number(known.pin.x), y: Number(known.pin.y) };
+        la = { kind: "pin", pin: kp, label: kp.x + "%, " + kp.y + "%" };
+      }
+    } else if (isChoiceType(type) && state.lastChoices.length) {
+      var text = known.kind === "choice" || known.kind === "choices" || known.kind === "text"
+        ? (known.answer || known.label || "") : "";
+      if (text) {
+        var parts = String(text).split(" / ");
+        var marked = 0;
+        for (var i = 0; i < state.lastChoices.length; i++) {
+          if (parts.indexOf(state.lastChoices[i].answer) !== -1) {
+            state.lastChoices[i].correct = true;
+            marked++;
+          }
+        }
+        if (marked) {
+          var corr = currentCorrect();
+          la = {
+            kind: isMultiSelect(type) ? "choices" : "choice",
+            indexes: answerValues(corr),
+            values: corr.map(function (c) { return c.answer; }),
+            label: corr.map(function (c) { return c.answer; }).join(" / ")
+          };
+        }
+      }
     }
+    if (la) return applyResolvedAnswer(la, "learned", silent);
   }
-  if (!marked) return false;
-  state.answerSource = source;
-  dlog("resolved from", source, answerText);
-  paintLive();
-  highlightAnswer();
-  return true;
+
+  /* no deck loaded yet: a self-paced game carries its quizId in the URL, and
+     a live game can be resolved by searching the public deck for the title */
+  if (!hiddenTitleSafe() && type !== "content") {
+    ensureDeckForQuestion();
+    searchDeckForQuestion(state.lastQuestion);
+  }
+  return false;
+}
+
+function hiddenTitleSafe() {
+  return !!state.hiddenTitle;
 }
 
 /* ---------- apply ---------- */
@@ -1313,7 +1883,10 @@ function questionSignature(question, choices) {
     .map(function (c) { return norm(c.answer); })
     .sort()
     .join("~");
-  return norm(question) + "|" + answers;
+  var typed = state.lastAnswer && state.lastAnswer.label
+    ? "|" + state.lastAnswer.kind + ":" + state.lastAnswer.label
+    : "";
+  return norm(question) + "|" + answers + typed;
 }
 
 function remember(signature) {
@@ -1330,10 +1903,23 @@ function sameQuestion(question, index) {
   return String(index) === String(state.lastIndex);
 }
 
+function answerFromCorrect(type, correct) {
+  if (!correct || !correct.length) return null;
+  return {
+    kind: isMultiSelect(type) ? "choices" : "choice",
+    indexes: answerValues(correct),
+    values: correct.map(function (c) { return c.answer; }),
+    label: correct.map(function (c) { return c.answer; }).join(" / ")
+  };
+}
+
 function applyQuestion(question, source) {
   if (!question) return false;
   if (!question.choices) question.choices = [];
-  if (!question.question && !question.choices.length) return false;
+  var rawType = question.type || "";
+  var type = normType(rawType);
+  if (!question.question && !question.choices.length && !type) return false;
+  if (!question.question && !rawType) return false;
   var hiddenTitle = !question.question;
   if (hiddenTitle) question.question = "question " + (question.index != null ? question.index + 1 : "");
   /* a placeholder is not a title: if the page already shows the real one take
@@ -1388,78 +1974,10 @@ function applyQuestion(question, source) {
     }
   }
 
-  /* surveys and polls have no right tile: every choice is flagged correct on
-     the wire; never ring or tap them */
-  if (isNonScoredType(question.type)) {
+  /* surveys, polls, slides and opinion blocks have no right tile: never ring
+     or tap them, even when the wire flags every choice correct */
+  if (isNonScoredType(type)) {
     for (var z = 0; z < question.choices.length; z++) question.choices[z].correct = false;
-  }
-
-  var correct = question.choices.filter(function (c) { return c.correct; });
-  var derived = "";
-
-  if (!correct.length && !question.choices.length && fresh) {
-    /* host has "show questions on player" off: colors only, no data. The
-       tiles still carry the text, so read them off the page. */
-    var harvest = harvestChoicesFromDom(question.question);
-    if (harvest.length) {
-      question.choices = harvest;
-      correct = harvest.filter(function (c) { return c.correct; });
-      if (correct.length) derived = "dom";
-    }
-  }
-
-  if (!correct.length) {
-    var known = learnedAnswer(question.question);
-    if (known) {
-      for (var k = 0; k < question.choices.length; k++) {
-        if (known.split(" / ").indexOf(question.choices[k].answer) !== -1) {
-          question.choices[k].correct = true;
-        }
-      }
-      correct = question.choices.filter(function (c) { return c.correct; });
-      if (correct.length) derived = "learned";
-    }
-  }
-
-  if (!correct.length) {
-    var deck = answerFromQuiz(question.question);
-    if (deck) {
-      for (var d = 0; d < question.choices.length; d++) {
-        if (deck.split(" / ").indexOf(question.choices[d].answer) !== -1) {
-          question.choices[d].correct = true;
-        }
-      }
-      correct = question.choices.filter(function (c) { return c.correct; });
-      if (correct.length) derived = "quiz";
-    }
-  }
-
-  /* the pooled public deck for this question text */
-  if (!correct.length && question.choices.length) {
-    var pooled = poolAnswer(question.question);
-    if (pooled) {
-      for (var pd = 0; pd < question.choices.length; pd++) {
-        if (pooled.split(" / ").indexOf(question.choices[pd].answer) !== -1) {
-          question.choices[pd].correct = true;
-        }
-      }
-      correct = question.choices.filter(function (c) { return c.correct; });
-      if (correct.length) derived = "quiz";
-    }
-  }
-
-  /* no deck loaded yet: a self-paced game carries its quizId in the URL, and
-     a live game can be resolved by searching the public deck for the title */
-  if (!correct.length && !isNonScoredType(question.type) && !hiddenTitle) {
-    ensureDeckForQuestion();
-    searchDeckForQuestion(question.question);
-  }
-  /* the answer came from a derivation the previous frame already reported:
-     keep naming that route instead of relabelling it `socket` */
-  if (carried && !derived) derived = state.answerSource;
-
-  if (fresh || state.questionSignature !== questionSignature(question.question, question.choices)) {
-    state.questionSignature = questionSignature(question.question, question.choices);
   }
 
   if (fresh) {
@@ -1476,6 +1994,8 @@ function applyQuestion(question, source) {
     state.socketSentAt = 0;
     state.socketAnswers = 0;
     state.socketAnswerAt = 0;
+    state.lastAnswer = null;
+    state.lastMeta = null;
     /* the id 1 / id 2 gate for this very frame was just recorded by noteAction;
        only drop a stale gate from an earlier block */
     if (Date.now() - (state.acceptingAt || 0) > 500) {
@@ -1486,35 +2006,113 @@ function applyQuestion(question, source) {
   } else if (!state.lastChoices.length) {
     state.questionAt = Date.now();
   }
-  if (question.questionIndex != null) state.questionIndex = question.questionIndex;
 
+  var incomingMeta = question.meta || {};
+  if (rawType) incomingMeta.type = type;
+  var meta = fresh ? mergeMeta({}, incomingMeta) : mergeMeta(state.lastMeta || {}, incomingMeta);
+  state.lastMeta = meta;
   state.lastQuestion = question.question;
   state.lastChoices = question.choices;
-  state.lastType = question.type || "";
+  state.lastType = rawType;
   state.hiddenTitle = hiddenTitle;
   if (question.index != null) state.lastIndex = question.index;
-  state.answerSource = derived || source || "";
+  if (question.questionIndex != null) state.questionIndex = question.questionIndex;
 
-  if (correct.length === 1) learnAnswer(question.question, correct[0].answer);
+  var correct = question.choices.filter(function (c) { return c.correct; });
+  var answer = null;
+  var derived = "";
 
-  if (correct.length) {
-    var signature = questionSignature(question.question, question.choices);
-    if (remember(signature)) {
+  if (!isNonScoredType(type) && isChoiceType(type) && correct.length) {
+    answer = answerFromCorrect(type, correct);
+    derived = source === "store" ? "store" : "socket";
+  }
+
+  if (!answer && (type === "slider" || type === "pin_it")) {
+    var wireAns = typedFromBlock(meta);
+    if (wireAns) {
+      answer = wireAns;
+      derived = source === "store" ? "store" : "socket";
+    }
+  }
+
+  if (!answer && !question.choices.length && fresh && isChoiceType(type) && !isNonScoredType(type)) {
+    /* host has "show questions on player" off: colors only, no data. The
+       tiles still carry the text, so read them off the page. */
+    var harvest = harvestChoicesFromDom(question.question);
+    if (harvest.length) {
+      question.choices = harvest;
+      state.lastChoices = harvest;
+      correct = harvest.filter(function (c) { return c.correct; });
+      if (correct.length) {
+        answer = answerFromCorrect(type, correct);
+        derived = "dom";
+      }
+    }
+  }
+
+  if (!answer && !isNonScoredType(type)) {
+    if (resolveCurrentFromTables(true)) {
+      answer = state.lastAnswer;
+      derived = state.answerSource || "quiz";
+    }
+  }
+
+  if (!answer && !isNonScoredType(type) && isChoiceType(type)) {
+    correct = question.choices.filter(function (c) { return c.correct; });
+    if (correct.length) {
+      answer = answerFromCorrect(type, correct);
+      derived = state.answerSource || "quiz";
+    }
+  }
+
+  if (answer && (answer.kind === "choice" || answer.kind === "choices") && isChoiceType(type)) {
+    markChoiceFlags(answer);
+    correct = question.choices.filter(function (c) { return c.correct; });
+  }
+
+  /* the answer came from a derivation the previous frame already reported:
+     keep naming that route instead of relabelling it `socket` */
+  if (carried && !derived) derived = state.answerSource;
+  state.lastAnswer = answer || null;
+  state.answerSource = derived || "";
+  if (!answer && !derived) state.answerSource = source || "";
+
+  state.questionSignature = questionSignature(question.question, question.choices);
+
+  if (answer && !isNonScoredType(type)) {
+    if (remember(state.questionSignature)) {
       state.history.push({
         question: question.question,
-        answer: correct.length === 1 ? correct[0].answer : correct.map(function (c) { return c.answer; }).join(" / "),
+        answer: answer.label,
+        type: typeLabel(type),
         at: Date.now()
       });
       if (state.history.length > 40) state.history.shift();
     }
+    if ((answer.kind === "choice" || answer.kind === "choices") && correct.length === 1) {
+      learnAnswer(question.question, correct[0].answer);
+    } else if (answer.kind === "order") {
+      learnTyped(question.question, {
+        kind: "order",
+        order: answer.order.slice(),
+        values: answer.values.slice(),
+        label: answer.label
+      });
+    }
   }
 
-  dlog("question", state.lastQuestion, state.answerSource, correct.map(function (c) { return c.answer; }));
+  /* no deck loaded yet: a self-paced game carries its quizId in the URL, and
+     a live game can be resolved by searching the public deck for the title */
+  if (!answer && !isNonScoredType(type) && !hiddenTitle) {
+    ensureDeckForQuestion();
+    searchDeckForQuestion(question.question);
+  }
+
+  dlog("question", state.lastQuestion, state.answerSource, answer ? answer.label : "(no answer)");
   paintLive();
   highlightAnswer();
   return true;
 }
-
 /* ---------- tiles ---------- */
 
 function currentCorrect() {
@@ -1741,7 +2339,18 @@ function ensureLiveCss() {
     "outline-offset:3px !important;box-shadow:0 0 0 6px rgba(94,234,212,.28) !important;}" +
     "[data-amethyst-correct]::after{content:\"\\2713\";position:absolute;top:6px;right:9px;" +
     "font:800 18px/1 -apple-system,system-ui,sans-serif;color:#5eead4;" +
-    "text-shadow:0 1px 5px #000,0 0 2px #000;z-index:9;pointer-events:none;}";
+    "text-shadow:0 1px 5px #000,0 0 2px #000;z-index:9;pointer-events:none;}" +
+    "[data-amethyst-order]{position:relative !important;outline:4px solid #5eead4 !important;" +
+    "outline-offset:3px !important;box-shadow:0 0 0 6px rgba(94,234,212,.28) !important;}" +
+    "[data-amethyst-order]::after{content:attr(data-amethyst-order);position:absolute;top:4px;right:6px;" +
+    "min-width:22px;height:22px;border-radius:11px;background:#0f766e;color:#fff;" +
+    "font:800 14px/22px -apple-system,system-ui,sans-serif;text-align:center;z-index:9;pointer-events:none;}" +
+    ".amethyst-kahoot-pin{position:fixed !important;width:26px !important;height:26px !important;" +
+    "margin:-13px 0 0 -13px !important;border-radius:50% !important;border:4px solid #5eead4 !important;" +
+    "box-shadow:0 0 0 6px rgba(94,234,212,.3),0 2px 10px rgba(0,0,0,.6) !important;z-index:2147483000 !important;" +
+    "pointer-events:none !important;box-sizing:border-box !important;}" +
+    ".amethyst-kahoot-pin::after{content:\"\";position:absolute;left:50%;top:50%;width:6px;height:6px;" +
+    "margin:-3px 0 0 -3px;border-radius:50%;background:#5eead4;}";
   (document.head || document.documentElement).appendChild(style);
 }
 
@@ -1755,19 +2364,91 @@ function markChoice(el) {
   } catch (e) {}
 }
 
+function markOrder(el, position) {
+  if (!el) return;
+  ensureLiveCss();
+  try {
+    el.setAttribute("data-amethyst-order", String(position));
+    if (state.markedEls.indexOf(el) === -1) state.markedEls.push(el);
+  } catch (e) {}
+}
+
 function clearMarks() {
   var list = state.markedEls.slice();
   state.markedEls = [];
   for (var i = 0; i < list.length; i++) {
     try {
       list[i].removeAttribute("data-amethyst-correct");
+      list[i].removeAttribute("data-amethyst-order");
     } catch (e) {}
+  }
+  var overlays = (state.markedOverlays || []).slice();
+  state.markedOverlays = [];
+  for (var o = 0; o < overlays.length; o++) {
+    try {
+      if (overlays[o] && overlays[o].parentNode) overlays[o].parentNode.removeChild(overlays[o]);
+    } catch (e2) {}
   }
   state.highlighted = "";
 }
 
+function highlightOrder(ans) {
+  var any = false;
+  for (var i = 0; i < ans.order.length; i++) {
+    var idx = ans.order[i];
+    var choice = state.lastChoices[idx];
+    if (!choice) continue;
+    var el = findChoiceElement(choice.answer, choice.index != null ? choice.index : idx);
+    if (!el) el = findChoiceByIndex(idx);
+    if (!el) continue;
+    markOrder(el, i + 1);
+    any = true;
+  }
+  if (any) state.highlighted = state.questionSignature;
+  return any;
+}
+
+function highlightPin(ans) {
+  var svg = null;
+  try {
+    svg = document.querySelector('[data-functional-selector="pin-input-svg"]');
+  } catch (e) {}
+  if (!svg || !svg.getBoundingClientRect) return false;
+  var rect = svg.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return false;
+  /* the svg keeps its aspect ratio inside the box (xMidYMid meet), so map
+     the pin percentage through the letterboxed image rect */
+  var boxLeft = rect.left, boxTop = rect.top, boxW = rect.width, boxH = rect.height;
+  try {
+    var vb = String(svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+      var scale = Math.min(rect.width / vb[2], rect.height / vb[3]);
+      var drawW = vb[2] * scale, drawH = vb[3] * scale;
+      boxLeft = rect.left + (rect.width - drawW) / 2;
+      boxTop = rect.top + (rect.height - drawH) / 2;
+      boxW = drawW;
+      boxH = drawH;
+    }
+  } catch (e2) {}
+  ensureLiveCss();
+  var dot = document.createElement("div");
+  dot.className = "amethyst-kahoot-pin";
+  dot.setAttribute("data-amethyst-pin", "1");
+  dot.style.left = (boxLeft + boxW * ans.pin.x / 100) + "px";
+  dot.style.top = (boxTop + boxH * ans.pin.y / 100) + "px";
+  (document.body || document.documentElement).appendChild(dot);
+  if (!state.markedOverlays) state.markedOverlays = [];
+  state.markedOverlays.push(dot);
+  state.highlighted = state.questionSignature;
+  return true;
+}
+
 function highlightAnswer() {
   if (!state.settings.highlight) return false;
+  if (state.lastAnswer) {
+    if (state.lastAnswer.kind === "order") return highlightOrder(state.lastAnswer);
+    if (state.lastAnswer.kind === "pin") return highlightPin(state.lastAnswer);
+  }
   var correct = currentCorrect();
   if (!correct.length) return false;
   var any = false;
@@ -1940,18 +2621,8 @@ function sendAnswerPacket(packet) {
   return "";
 }
 
-function sendSocketAnswer(choice, type) {
-  if (!state.gameId || !state.clientId) return false;
-  var qIndex = state.questionIndex != null ? state.questionIndex : state.lastIndex;
-  if (qIndex == null) {
-    dlog("socket answer skipped: no questionIndex yet");
-    return false;
-  }
-  var content = {
-    type: type || state.lastType || "quiz",
-    choice: choice,
-    questionIndex: qIndex
-  };
+function sendSocketContent(content) {
+  if (!state.gameId || !state.clientId || !content) return false;
   state.msgId++;
   var host = "kahoot.it";
   try {
@@ -1982,6 +2653,64 @@ function sendSocketAnswer(choice, type) {
   return true;
 }
 
+function sendSocketAnswer(choice, type) {
+  var qIndex = state.questionIndex != null ? state.questionIndex : state.lastIndex;
+  if (qIndex == null) {
+    dlog("socket answer skipped: no questionIndex yet");
+    return false;
+  }
+  return sendSocketContent({
+    type: type || state.lastType || "quiz",
+    choice: choice,
+    questionIndex: qIndex
+  });
+}
+
+/* the payload the player submits for this block type, keyed on the typed
+   answer rather than on a choice index */
+function buildSocketContent(ans, type) {
+  if (!ans) return null;
+  var qIndex = state.questionIndex != null ? state.questionIndex : state.lastIndex;
+  if (qIndex == null) return null;
+  var t = normType(type || state.lastType || "");
+  if (ans.kind === "choice") {
+    if (!ans.indexes || ans.indexes.length === 0) return null;
+    return { type: type || state.lastType || "quiz", choice: ans.indexes[0], questionIndex: qIndex };
+  }
+  if (ans.kind === "choices") {
+    if (!ans.indexes || !ans.indexes.length) return null;
+    return { type: type || state.lastType || "multiple_select_quiz", choice: ans.indexes.slice(), questionIndex: qIndex };
+  }
+  if (ans.kind === "order") {
+    if (!ans.order || ans.order.length < 2) return null;
+    return { type: "jumble", choice: ans.order.slice(), questionIndex: qIndex };
+  }
+  if (ans.kind === "number") {
+    var value = Number(ans.value);
+    if (!isFinite(value)) return null;
+    return { type: "slider", choice: value, questionIndex: qIndex };
+  }
+  if (ans.kind === "text") {
+    var text = String(ans.text != null ? ans.text : ((ans.accepted && ans.accepted[0]) || ""));
+    if (!text) return null;
+    return { type: t || "open_ended", text: text, questionIndex: qIndex };
+  }
+  if (ans.kind === "pin") {
+    if (!ans.pin || !isFinite(Number(ans.pin.x)) || !isFinite(Number(ans.pin.y))) return null;
+    var pin = { x: Number(ans.pin.x), y: Number(ans.pin.y) };
+    if (t === "drop_pin") return { type: "drop_pin", pin: pin, questionIndex: qIndex };
+    return { type: "pin_it", pin: pin, choice: [pin.x, pin.y], questionIndex: qIndex };
+  }
+  return null;
+}
+
+function currentAnswer() {
+  if (state.lastAnswer) return state.lastAnswer;
+  var correct = currentCorrect();
+  if (!correct.length) return null;
+  return answerFromCorrect(state.lastType || "", correct);
+}
+
 function answerValues(correct) {
   var out = [];
   for (var i = 0; i < correct.length; i++) {
@@ -1993,100 +2722,333 @@ function answerValues(correct) {
   return out;
 }
 
-function submitMulti() {
-  var button = null;
-  try {
-    button = document.querySelector('[data-functional-selector="multi-select-submit-button"]');
-    if (!button) button = document.querySelector('[data-functional-selector="multi-select-submit"]');
-  } catch (e) {}
-  if (!button) return false;
-  var props = reactProps(button);
-  if (props && typeof props.onClick === "function") {
+function clickSelector(names) {
+  if (!names || !names.length) return false;
+  for (var i = 0; i < names.length; i++) {
+    var el = null;
     try {
-      props.onClick(fakeEvent(button));
+      el = document.querySelector('[data-functional-selector="' + names[i] + '"]');
+    } catch (e) {}
+    if (!el) continue;
+    if (!enabled(el)) return false;
+    var props = reactProps(el);
+    if (props && typeof props.onClick === "function") {
+      try {
+        props.onClick(fakeEvent(el));
+        return true;
+      } catch (e2) {}
+    }
+    try {
+      el.click();
       return true;
-    } catch (e2) {}
+    } catch (e3) {}
+    return false;
   }
-  try {
-    button.click();
-    return true;
-  } catch (e3) {}
   return false;
 }
 
-function isMultiSelect(type) {
-  return type === "multiple_select_quiz" || type === "multiple_select_poll";
+function submitMulti() {
+  return clickSelector(["multi-select-submit-button", "multi-select-submit"]);
 }
 
-/* the socket answer by index only exists for these; jumble/pin/slider/open
-   ended carry different payloads and are left to the player */
-function isChoiceAnswerType(type) {
-  var t = String(type || "").toLowerCase();
-  if (!t) return true;
-  return /^(quiz|true_false|truefalse|multiple_select_quiz)$/.test(t);
+/* React tracks the input value on the DOM node; going through the prototype
+   setter makes the dispatched input event look like a real keystroke */
+function setNativeValue(el, value) {
+  if (!el) return false;
+  try {
+    var proto = null;
+    if (typeof HTMLTextAreaElement !== "undefined" && el instanceof HTMLTextAreaElement) {
+      proto = HTMLTextAreaElement.prototype;
+    } else if (typeof HTMLInputElement !== "undefined" && el instanceof HTMLInputElement) {
+      proto = HTMLInputElement.prototype;
+    }
+    var desc = proto ? Object.getOwnPropertyDescriptor(proto, "value") : null;
+    if (desc && desc.set) desc.set.call(el, value);
+    else el.value = value;
+  } catch (e) {
+    try {
+      el.value = value;
+    } catch (e2) {
+      return false;
+    }
+  }
+  try {
+    if (typeof Event === "function") {
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  } catch (e3) {}
+  return true;
+}
+
+function fillTextAnswer(ans) {
+  var input = null;
+  try {
+    input = document.querySelector('[data-functional-selector="text-answer-input"]');
+    if (!input) input = document.querySelector("textarea");
+  } catch (e) {}
+  if (!input || !enabled(input)) return "";
+  var text = String(ans.text != null ? ans.text : ((ans.accepted && ans.accepted[0]) || ""));
+  if (!text) return "";
+  if (!setNativeValue(input, text)) return "";
+  try {
+    var props = reactProps(input);
+    if (props && typeof props.onChange === "function") {
+      var ev = fakeEvent(input);
+      ev.target = { value: text };
+      props.onChange(ev);
+    }
+  } catch (e2) {}
+  var submit = function (tries) {
+    if (clickSelector(["text-answer-submit"])) return;
+    if (tries > 0) setTimeout(function () { submit(tries - 1); }, 140);
+  };
+  setTimeout(function () { submit(2); }, 120);
+  return "dom-text";
+}
+
+function fillSliderAnswer(ans) {
+  var marker = null;
+  try {
+    marker = document.querySelector('[data-is-correct="true"]');
+  } catch (e) {}
+  if (!marker) return "";
+  var attempt = function (tries) {
+    var m = null;
+    try {
+      m = document.querySelector('[data-is-correct="true"]');
+    } catch (e) {}
+    if (!m) return;
+    if (m.getAttribute("data-is-selected") === "true") {
+      clickSelector(["slider-submit"]);
+      return;
+    }
+    var node = m, props = null;
+    for (var i = 0; i < 5 && node; i++) {
+      var p = reactPropsAt(node);
+      if (p && typeof p.onMouseUp === "function") {
+        props = p;
+        break;
+      }
+      node = node.parentElement;
+    }
+    if (props) {
+      try {
+        if (typeof props.onMouseDown === "function") props.onMouseDown(fakeEvent(node));
+        props.onMouseUp(fakeEvent(node));
+      } catch (e2) {}
+    }
+    if (tries > 0) {
+      setTimeout(function () {
+        var now = null;
+        try {
+          now = document.querySelector('[data-is-correct="true"]');
+        } catch (e3) {}
+        if (now && now.getAttribute("data-is-selected") === "true") {
+          clickSelector(["slider-submit"]);
+        } else {
+          attempt(tries - 1);
+        }
+      }, 470);
+    } else {
+      setTimeout(function () {
+        var now = null;
+        try {
+          now = document.querySelector('[data-is-correct="true"]');
+        } catch (e4) {}
+        if (now && now.getAttribute("data-is-selected") === "true") clickSelector(["slider-submit"]);
+      }, 140);
+    }
+  };
+  attempt(2);
+  return "dom-slider";
+}
+
+function fillPinAnswer(ans) {
+  var svg = null;
+  try {
+    svg = document.querySelector('[data-functional-selector="pin-input-svg"]');
+  } catch (e) {}
+  if (!svg || !svg.getAttribute || !svg.setAttribute) return "";
+  var vb = String(svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+  var w = vb.length === 4 && vb[2] > 0 ? vb[2] : 0;
+  var h = vb.length === 4 && vb[3] > 0 ? vb[3] : 0;
+  if (!w || !h) {
+    var meta = state.lastMeta || {};
+    w = meta.imageWidth || 100;
+    h = meta.imageHeight || 100;
+  }
+  var x = (ans.pin.x / 100) * w - w / 2;
+  var y = (ans.pin.y / 100) * h - h / 2;
+  try {
+    svg.setAttribute("viewBox", x + " " + y + " " + w + " " + h);
+  } catch (e2) {
+    return "";
+  }
+  var submit = function (tries) {
+    if (clickSelector(["pin-board-answer-submit", "pin-answer-submit"])) return;
+    if (tries > 0) setTimeout(function () { submit(tries - 1); }, 160);
+  };
+  setTimeout(function () { submit(3); }, 180);
+  return "dom-pin";
+}
+
+function jumbleCards() {
+  var out = [];
+  var limit = Math.max(state.lastChoices.length + 4, 8);
+  for (var i = 0; i < limit; i++) {
+    var el = null;
+    try {
+      el = document.querySelector('[data-functional-selector="draggable-jumble-card-' + i + '"]');
+    } catch (e) {}
+    if (!el) break;
+    out.push(el);
+  }
+  return out;
+}
+
+function jumbleCardText(el) {
+  var text = "";
+  try {
+    text = answerTextOf(el) || el.textContent || "";
+  } catch (e) {}
+  return norm(text);
+}
+
+/* the board reorders cards with ArrowUp/ArrowDown on the focused card; bubble
+   each card to its target slot one swap at a time, then submit */
+function fillJumbleAnswer(ans) {
+  var desired = [];
+  for (var d = 0; d < ans.order.length; d++) {
+    var tile = state.lastChoices[ans.order[d]];
+    if (!tile) return "";
+    desired.push(norm(tile.answer));
+  }
+  var steps = 0;
+  var finish = function () {
+    setTimeout(function () { clickSelector(["jumble-submit-button"]); }, 140);
+  };
+  var step = function () {
+    if (steps > 80) return;
+    var cards = jumbleCards();
+    if (cards.length !== desired.length) return;
+    var pos = -1;
+    for (var i = 0; i < desired.length; i++) {
+      if (jumbleCardText(cards[i]) !== desired[i]) {
+        pos = i;
+        break;
+      }
+    }
+    if (pos === -1) {
+      finish();
+      return;
+    }
+    var at = -1;
+    for (var j = pos + 1; j < cards.length; j++) {
+      if (jumbleCardText(cards[j]) === desired[pos]) {
+        at = j;
+        break;
+      }
+    }
+    if (at === -1) return;
+    var card = cards[at];
+    var props = reactPropsAt(card);
+    if (!props || typeof props.onKeyDown !== "function") {
+      var inner = card.querySelector ? card.querySelector('[data-functional-selector^="draggable-jumble-card-"]') : null;
+      props = inner ? reactPropsAt(inner) : null;
+    }
+    if (!props || typeof props.onKeyDown !== "function") return;
+    var ev = fakeEvent(card);
+    ev.key = "ArrowUp";
+    ev.code = "ArrowUp";
+    ev.keyCode = 38;
+    ev.which = 38;
+    try {
+      props.onKeyDown(ev);
+    } catch (e) {}
+    steps++;
+    setTimeout(step, 45);
+  };
+  step();
+  return "dom-jumble";
 }
 
 function tapCorrect() {
-  var correct = currentCorrect();
-  if (!correct.length) return "";
+  var ans = currentAnswer();
+  if (!ans) return "";
   var type = state.lastType || "";
-  if (!isChoiceAnswerType(type)) return "";
-  var multi = isMultiSelect(type);
-  var values = answerValues(correct);
-  var label = correct.map(function (c) { return c.answer; }).join(" / ") || ("#" + values.join(","));
+  if (isNonScoredType(type)) return "";
+  var label = ans.label || "";
 
-  /* 1 — the socket publish: the real answer path of the player */
+  /* 1 � the socket publish: the real answer path of the player */
   var viaSocket = false;
   if (state.settings.autoSocket !== false) {
-    viaSocket = multi
-      ? sendSocketAnswer(values, type || "multiple_select_quiz")
-      : sendSocketAnswer(values[0], type || "quiz");
+    var content = buildSocketContent(ans, type);
+    if (content) viaSocket = sendSocketContent(content);
   }
 
-  /* 2 — only when the socket publish did not happen: drive the tiles through
-     React's own handler. When the socket packet was sent, a DOM click would
+  /* 2 � only when the socket publish did not happen: drive the board through
+     React's own handlers. When the socket packet was sent, a DOM click would
      make the app publish a second answer for the same block. */
   var tapped = 0;
   var how = "";
   if (!viaSocket) {
-    var tiles = [];
-    for (var i = 0; i < correct.length; i++) {
-      var el = findChoiceElement(correct[i].answer, correct[i].index);
-      if (!el && correct[i].index != null) el = findChoiceByIndex(correct[i].index);
-      if (el) tiles.push(el);
-    }
-    var allReady = tiles.length === correct.length;
-    if (allReady) {
-      for (var r = 0; r < tiles.length; r++) {
-        if (!enabled(tiles[r])) {
-          allReady = false;
-          break;
-        }
+    if (ans.kind === "choice" || ans.kind === "choices") {
+      var multi = ans.kind === "choices";
+      var idxs = ans.indexes || [];
+      var vals = ans.values || [];
+      var tiles = [];
+      for (var i = 0; i < idxs.length; i++) {
+        var el = findChoiceElement(vals[i], idxs[i]);
+        if (!el) el = findChoiceByIndex(idxs[i]);
+        if (el) tiles.push(el);
       }
-    }
-    if (allReady) {
-      for (var t = 0; t < tiles.length; t++) {
-        var h = activateTile(tiles[t]);
-        if (h) {
-          tapped++;
-          how = h;
-        }
-      }
-      if (tapped === tiles.length && (multi || correct.length > 1)) {
-        /* React batches the toggle state; pressing Submit in the same tick reads
-           the old empty selection. Give the render a beat. */
-        setTimeout(function () {
-          try {
-            submitMulti();
-          } catch (e) {
-            dlog("submit error", String(e));
+      var allReady = tiles.length === idxs.length && idxs.length > 0;
+      if (allReady) {
+        for (var r = 0; r < tiles.length; r++) {
+          if (!enabled(tiles[r])) {
+            allReady = false;
+            break;
           }
-        }, 260);
+        }
       }
+      if (allReady) {
+        for (var t = 0; t < tiles.length; t++) {
+          var h = activateTile(tiles[t]);
+          if (h) {
+            tapped++;
+            how = h;
+          }
+        }
+        if (tapped === tiles.length && (multi || idxs.length > 1)) {
+          /* React batches the toggle state; pressing Submit in the same tick reads
+             the old empty selection. Give the render a beat. */
+          setTimeout(function () {
+            try {
+              submitMulti();
+            } catch (e) {
+              dlog("submit error", String(e));
+            }
+          }, 260);
+        }
+      }
+      if (tapped !== idxs.length) tapped = 0;
+    } else if (ans.kind === "text") {
+      how = fillTextAnswer(ans);
+      tapped = how ? 1 : 0;
+    } else if (ans.kind === "number") {
+      how = fillSliderAnswer(ans);
+      tapped = how ? 1 : 0;
+    } else if (ans.kind === "pin") {
+      how = fillPinAnswer(ans);
+      tapped = how ? 1 : 0;
+    } else if (ans.kind === "order") {
+      how = fillJumbleAnswer(ans);
+      tapped = how ? 1 : 0;
     }
   }
 
-  if (!viaSocket && tapped !== correct.length) return "";
+  if (!viaSocket && !tapped) return "";
   state.answered = label;
   state.answeredAt = Date.now();
   state.tappedVia = viaSocket ? "socket" : how;
@@ -2141,7 +3103,7 @@ function domSnapshot() {
        DOM heading does not get to overwrite it */
     return false;
   }
-  if (same && state.lastChoices.some(function (c) { return c.correct; })) return false;
+  if (same && currentAnswer()) return false;
   if (same && state.lastChoices.length >= tiles.length) return false;
 
   if (same) {
@@ -2162,7 +3124,7 @@ function domSnapshot() {
 
 function autoTick() {
   /* a loaded deck or a learned answer can resolve the question asynchronously */
-  var resolved = state.lastChoices.some(function (c) { return c.correct; });
+  var resolved = !!currentAnswer();
   if (!resolved) {
     ensureDeckForQuestion();
     domSnapshot();
@@ -2189,8 +3151,8 @@ function autoTick() {
   }
   if (!state.settings.auto) return;
   if (isNonScoredType(state.lastType)) return;
-  var correct = currentCorrect();
-  if (!correct.length) return;
+  var ans = currentAnswer();
+  if (!ans) return;
   if (!state.questionAt) return;
   /* the countdown is not running yet (GET_READY preview), the lobby frame
      before it, or the block is over (TIME_UP / REVEAL): answers sent now are
@@ -2205,6 +3167,7 @@ function autoTick() {
        re-tap while the store still says zero answers. Multi-select toggles,
        so it stays single-shot. */
     if (isMultiSelect(state.lastType)) return;
+    if (ans.kind === "order" || ans.kind === "pin") return;
     if (state.answeredTries >= 5) return;
     if (Date.now() - state.answeredAt < 1100) return;
     if (!storeStillOpen()) return;
@@ -2439,12 +3402,288 @@ function apiGet(path) {
   });
 }
 
-/* polls, surveys and open-ended blocks have no single right tile — tapping
-   all of them (a confidence poll flags every choice correct) is wrong */
+/* ---------- question types ----------
+   Kahoot block types are a fixed vocabulary; normalise the aliases that show
+   up across REST decks, redux state and socket frames into one spelling. */
+function normType(type) {
+  var t = String(type == null ? "" : type).trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (t === "truefalse" || t === "true_false") return "true_false";
+  if (t === "multiple_select") return "multiple_select_quiz";
+  if (t === "wordcloud") return "word_cloud";
+  if (t === "content_block" || t === "contentblock" || t === "slide" || t === "info") return "content";
+  if (t === "openended" || t === "open_end") return "open_ended";
+  if (t === "pin" || t === "pin_it_question") return "pin_it";
+  if (t === "droppin") return "drop_pin";
+  return t;
+}
+
+/* opinion / non-scored blocks: no right tile, never highlighted or auto-tapped.
+   open_ended is scored on Kahoot when the deck carries accepted answers, so it
+   is handled as a typed answer instead of an opinion block. */
 function isNonScoredType(type) {
-  return /^(survey|word_cloud|open_ended|brainstorming|scale|nps|feedback|multiple_select_poll|content)$/.test(
-    String(type || "").toLowerCase()
+  return /^(survey|poll|word_cloud|brainstorming|scale|nps|feedback|multiple_select_poll|content|drop_pin)$/.test(
+    normType(type)
   );
+}
+
+function isChoiceType(type) {
+  var t = normType(type);
+  return t === "" || t === "quiz" || t === "true_false" || t === "multiple_select_quiz" ||
+    t === "multiple_select_poll" || t === "survey" || t === "poll";
+}
+
+function isMultiSelect(type) {
+  var t = normType(type);
+  return t === "multiple_select_quiz" || t === "multiple_select_poll";
+}
+
+function isOrderType(type) {
+  return normType(type) === "jumble";
+}
+
+function isNumberType(type) {
+  return normType(type) === "slider";
+}
+
+function isTextType(type) {
+  return /^(open_ended|word_cloud|brainstorming|feedback)$/.test(normType(type));
+}
+
+function isPinType(type) {
+  var t = normType(type);
+  return t === "pin_it" || t === "drop_pin";
+}
+
+function typeLabel(type) {
+  var t = normType(type);
+  var names = {
+    quiz: "quiz",
+    true_false: "true / false",
+    multiple_select_quiz: "multi select",
+    multiple_select_poll: "multi poll",
+    jumble: "jumble",
+    slider: "slider",
+    open_ended: "type answer",
+    word_cloud: "word cloud",
+    brainstorming: "brainstorm",
+    survey: "survey",
+    poll: "poll",
+    scale: "scale",
+    nps: "nps",
+    feedback: "feedback",
+    content: "slide",
+    pin_it: "pin it",
+    drop_pin: "drop pin"
+  };
+  return names[t] || t || "quiz";
+}
+
+/* ---------- pin-it shapes ----------
+   Shapes live in image pixels; the player scales them by the cropped image
+   size (imageMetadata.crop.target when present, else width/height). */
+function shapeList(raw) {
+  if (!Array.isArray(raw)) return [];
+  var out = [];
+  for (var i = 0; i < raw.length; i++) {
+    var s = raw[i];
+    if (!s || typeof s !== "object") continue;
+    var type = String(s.type || "").toLowerCase();
+    if (type === "polygon" && Array.isArray(s.points)) {
+      var pts = [];
+      for (var p = 0; p < s.points.length; p++) {
+        var pt = s.points[p];
+        if (!pt) continue;
+        var px = Number(pt.x), py = Number(pt.y);
+        if (isFinite(px) && isFinite(py)) pts.push({ x: px, y: py });
+      }
+      if (pts.length >= 3) out.push({ type: "polygon", points: pts });
+    } else if (type === "rect") {
+      var rx = Number(s.x), ry = Number(s.y), rw = Number(s.width), rh = Number(s.height);
+      if (isFinite(rx) && isFinite(ry) && isFinite(rw) && isFinite(rh) && rw > 0 && rh > 0) {
+        out.push({ type: "rect", x: rx, y: ry, width: rw, height: rh });
+      }
+    } else if (type === "ellipse") {
+      var ex = Number(s.x), ey = Number(s.y);
+      var erx = Number(s.radiusX != null ? s.radiusX : s.rx);
+      var ery = Number(s.radiusY != null ? s.radiusY : s.ry);
+      if (isFinite(ex) && isFinite(ey) && isFinite(erx) && isFinite(ery) && erx > 0 && ery > 0) {
+        out.push({ type: "ellipse", x: ex, y: ey, radiusX: erx, radiusY: ery });
+      }
+    }
+  }
+  return out;
+}
+
+function imageSizeOf(q) {
+  var meta = q && q.imageMetadata;
+  if (!meta) return { width: 0, height: 0 };
+  if (meta.crop && meta.crop.target) {
+    return {
+      width: Number(meta.crop.target.x) || Number(meta.width) || 0,
+      height: Number(meta.crop.target.y) || Number(meta.height) || 0
+    };
+  }
+  return { width: Number(meta.width) || 0, height: Number(meta.height) || 0 };
+}
+
+function shapeCenter(shape) {
+  if (!shape) return null;
+  if (shape.type === "rect") return { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 };
+  if (shape.type === "ellipse") return { x: shape.x, y: shape.y };
+  if (shape.type === "polygon" && shape.points.length) {
+    var pts = shape.points;
+    var area = 0, cx = 0, cy = 0;
+    for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      var f = pts[j].x * pts[i].y - pts[i].x * pts[j].y;
+      area += f;
+      cx += (pts[j].x + pts[i].x) * f;
+      cy += (pts[j].y + pts[i].y) * f;
+    }
+    if (Math.abs(area) > 1e-6) {
+      return { x: cx / (3 * area), y: cy / (3 * area) };
+    }
+    var sx = 0, sy = 0;
+    for (var k = 0; k < pts.length; k++) { sx += pts[k].x; sy += pts[k].y; }
+    return { x: sx / pts.length, y: sy / pts.length };
+  }
+  return null;
+}
+
+function pinTargetFromShapes(shapes, width, height) {
+  if (!shapes || !shapes.length) return null;
+  var c = shapeCenter(shapes[0]);
+  if (!c) return null;
+  var w = width > 0 ? width : 100;
+  var h = height > 0 ? height : 100;
+  var round2 = function (v) { return Math.round(v * 100) / 100; };
+  return {
+    x: round2(Math.max(0, Math.min(100, (c.x / w) * 100))),
+    y: round2(Math.max(0, Math.min(100, (c.y / h) * 100)))
+  };
+}
+
+function formatNumber(value, step) {
+  var n = Number(value);
+  if (!isFinite(n)) return String(value == null ? "" : value);
+  var decimals = 0;
+  if (typeof step === "number" && isFinite(step) && step > 0 && step < 1) {
+    decimals = Math.min(4, Math.max(1, String(step).split(".")[1].length));
+  }
+  return String(Number(n.toFixed(decimals)));
+}
+
+/* one deck question (REST shape or already-normalised) -> canonical block */
+function parseQuizQuestion(q, raw, index) {
+  if (!q || typeof q !== "object") return null;
+  var type = normType(q.type || q.gameBlockType || q.questionType || "quiz");
+  var question = htmlToText(q.question != null ? q.question : (q.title || "")).trim();
+  if (!question) return null;
+
+  var rawChoices = Array.isArray(q.choices) ? q.choices : [];
+  var choices = [];
+  for (var c = 0; c < rawChoices.length; c++) {
+    var ch = rawChoices[c] || {};
+    var answer = ch.answer != null ? ch.answer : ch.text;
+    if (answer == null || !String(answer).trim()) continue;
+    choices.push({ answer: htmlToText(String(answer)).trim(), correct: ch.correct === true });
+  }
+
+  var block = {
+    index: index + 1,
+    question: question,
+    type: type,
+    rawType: String(q.type || q.gameBlockType || "quiz"),
+    choices: choices,
+    answer: "",
+    kind: "",
+    correctIndexes: [],
+    accepted: [],
+    order: [],
+    slider: null,
+    range: null,
+    scale: null,
+    shapes: [],
+    imageWidth: 0,
+    imageHeight: 0,
+    image: typeof q.image === "string" ? q.image : "",
+    description: htmlToText(q.description || "").trim()
+  };
+
+  if (isOrderType(type)) {
+    if (choices.length >= 2) {
+      var order = [];
+      for (var j = 0; j < choices.length; j++) order.push(j);
+      block.kind = "order";
+      block.order = order;
+      block.correctIndexes = order.slice();
+      block.answer = order.map(function (i) { return choices[i].answer; }).join(" \u2192 ");
+    }
+  } else if (isNumberType(type)) {
+    var cr = q.choiceRange || q.slider || {};
+    var start = cr.start != null ? Number(cr.start) : Number(q.minRange);
+    var end = cr.end != null ? Number(cr.end) : Number(q.maxRange);
+    var step = cr.step != null ? Number(cr.step) : Number(q.step);
+    var correct = cr.correct != null ? Number(cr.correct) : Number(q.correct);
+    if (!isFinite(step) || step <= 0) step = 1;
+    if (isFinite(start) && isFinite(end) && isFinite(correct)) {
+      block.slider = {
+        start: start,
+        end: end,
+        step: step,
+        correct: correct,
+        tolerance: cr.tolerance != null ? Number(cr.tolerance) : (q.tolerance != null ? Number(q.tolerance) : 0),
+        unit: String(cr.unit != null ? cr.unit : (q.unit != null ? q.unit : ""))
+      };
+      block.kind = "number";
+      block.answer = formatNumber(correct, step) + (block.slider.unit ? " " + block.slider.unit : "");
+    }
+  } else if (isTextType(type)) {
+    var accepted = [];
+    for (var a = 0; a < choices.length; a++) {
+      if (choices[a].correct) accepted.push(choices[a].answer);
+    }
+    if (!accepted.length) {
+      for (var b = 0; b < choices.length; b++) accepted.push(choices[b].answer);
+    }
+    if (accepted.length) {
+      block.kind = "text";
+      block.accepted = accepted;
+      block.answer = accepted[0];
+    }
+  } else if (isPinType(type)) {
+    block.shapes = shapeList(q.choiceShapes || q.shapes);
+    var size = imageSizeOf(q);
+    block.imageWidth = size.width;
+    block.imageHeight = size.height;
+    var target = pinTargetFromShapes(block.shapes, size.width, size.height);
+    if (target) {
+      block.kind = "pin";
+      block.pin = target;
+      block.answer = target.x + "%, " + target.y + "%";
+    }
+  } else if (isChoiceType(type)) {
+    var right = [];
+    for (var r = 0; r < choices.length; r++) {
+      if (choices[r].correct) right.push(r);
+    }
+    /* a single-answer quiz with every choice flagged is a poll in disguise */
+    if (!isNonScoredType(type) && right.length && right.length < choices.length) {
+      block.correctIndexes = right;
+      block.kind = isMultiSelect(type) ? "choices" : "choice";
+      block.answer = right.map(function (i) { return choices[i].answer; }).join(" / ");
+    }
+  } else if (type === "scale" || type === "nps") {
+    var sr = q.scaleRange || q.scale || {};
+    block.range = {
+      start: sr.start != null ? Number(sr.start) : 1,
+      end: sr.end != null ? Number(sr.end) : 5,
+      startLabel: q.startLabelText || sr.startLabelText || "",
+      endLabel: q.endLabelText || sr.endLabelText || "",
+      labelType: sr.labelType || "",
+      scaleType: sr.type || q.scaleType || ""
+    };
+  }
+  return block;
 }
 
 function parseQuiz(raw) {
@@ -2452,48 +3691,21 @@ function parseQuiz(raw) {
   var questions = Array.isArray(raw.questions) ? raw.questions : [];
   var parsed = [];
   for (var i = 0; i < questions.length; i++) {
-    var q = questions[i] || {};
-    var type = String(q.type || q.questionType || "quiz");
-    if (isNonScoredType(type)) continue;
-    var choices = Array.isArray(q.choices) ? q.choices : [];
-    var list = [];
-    for (var c = 0; c < choices.length; c++) {
-      var choice = choices[c] || {};
-      var answer = choice.answer != null ? choice.answer : choice.text;
-      if (answer == null || !String(answer).trim()) continue;
-      list.push({ answer: htmlToText(String(answer)).trim(), correct: choice.correct === true });
-    }
-    if (!list.length) continue;
-    var correct = list.filter(function (x) { return x.correct; });
-    /* a deck question with every choice correct is a poll in disguise */
-    if (!correct.length || correct.length === list.length) continue;
-    parsed.push({
-      index: parsed.length + 1,
-      question: htmlToText(String(q.question != null ? q.question : "")).trim(),
-      type: type,
-      time: Number(q.time || 0),
-      choices: list,
-      answer: correct.map(function (x) { return x.answer; }).join(" / ")
-    });
+    var block = parseQuizQuestion(questions[i] || {}, raw, i);
+    if (!block) continue;
+    parsed.push(block);
   }
+  var answerCount = 0;
+  for (var j = 0; j < parsed.length; j++) if (parsed[j].answer) answerCount++;
   return {
-    uuid: String(raw.uuid || ""),
-    title: String(raw.title || "untitled quiz"),
-    description: String(raw.description || ""),
-    author: String((raw.creator && (raw.creator.username || raw.creator.name)) || ""),
+    uuid: raw.uuid || "",
+    title: htmlToText(raw.title || "").trim(),
+    quizType: raw.quizType || "",
     count: parsed.length,
+    total: questions.length,
+    answerCount: answerCount,
     questions: parsed
   };
-}
-
-function uuidFromInput(text) {
-  var value = String(text || "").trim();
-  if (!value) return "";
-  var direct = value.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
-  if (direct) return direct[0];
-  var id = value.match(/[?&](?:quizId|kahootId|id)=([0-9a-f-]{16,})/i);
-  if (id) return id[1];
-  return "";
 }
 
 function loadQuiz(uuid) {
@@ -2504,9 +3716,13 @@ function loadQuiz(uuid) {
   return apiGet("/" + encodeURIComponent(uuid))
     .then(function (raw) {
       state.quiz = parseQuiz(raw);
+      if (!state.quiz.uuid) state.quiz.uuid = uuid;
       seedPoolFromQuiz(state.quiz);
+      noteDetectedDeck(state.quiz.uuid, state.quiz.title, "manual");
       state.quizBusy = false;
       paintQuiz();
+      resolveCurrentFromTables();
+      paintLive();
       return state.quiz;
     })
     .catch(function (err) {
@@ -2540,22 +3756,35 @@ function searchQuizzes(query) {
     });
 }
 
-/* When the quiz tab knows the deck, the live tab can answer even if the socket
-   frame arrives without the correct flag. */
-function answerFromQuiz(questionText) {
-  if (!state.quiz) return "";
+function questionFromQuiz(questionText) {
+  if (!state.quiz || !Array.isArray(state.quiz.questions)) return null;
   var target = norm(htmlToText(questionText));
-  if (!target) return "";
+  if (!target) return null;
   for (var i = 0; i < state.quiz.questions.length; i++) {
     var q = state.quiz.questions[i];
-    if (!q.answer) continue;
-    if (norm(q.question) === target) return q.answer;
+    if (norm(q.question) === target) return q;
   }
   for (var j = 0; j < state.quiz.questions.length; j++) {
     var other = state.quiz.questions[j];
-    if (!other.answer) continue;
-    if (target && norm(other.question).indexOf(target) !== -1) return other.answer;
+    if (target && norm(other.question).indexOf(target) !== -1) return other;
   }
+  return null;
+}
+
+/* When the quiz tab knows the deck, the live tab can answer even if the socket
+   frame arrives without the correct flag. */
+function answerFromQuiz(questionText) {
+  var q = questionFromQuiz(questionText);
+  return q && q.answer ? q.answer : "";
+}
+
+function uuidFromInput(value) {
+  var text = String(value == null ? "" : value).trim();
+  if (!text) return "";
+  var direct = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+  if (direct) return direct[0];
+  var id = text.match(/[?&](?:quizId|kahootId|id)=([0-9a-f-]{16,})/i);
+  if (id) return id[1];
   return "";
 }
 
@@ -2612,6 +3841,9 @@ function panelCss() {
     ".k-q{padding:8px 9px;border-radius:8px;background:rgba(255,255,255,.03);font-size:11px;line-height:1.4}",
     ".k-q b{display:block;color:#cfc6e4;font-weight:600;margin-bottom:2px}",
     ".k-q em{color:#5eead4;font-style:normal;font-weight:700}",
+    ".k-badge{display:inline-block;padding:2px 7px;border-radius:999px;background:rgba(177,140,255,.16);border:1px solid rgba(177,140,255,.35);color:#d7c8ff;font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-left:6px;vertical-align:middle}",
+    ".k-note{font-size:11px;color:#f0c674;line-height:1.45;margin-top:4px}",
+    ".k-deck{font-size:10px;color:#8d84a3;line-height:1.5;margin-top:4px;word-break:break-all}",
     ".k-bubble{position:fixed;left:var(--bx,10px);top:var(--by,44%);width:46px;height:46px;border-radius:50%;pointer-events:auto;touch-action:none;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#a98bff,#5b3fb0 70%);color:#fff;font-size:18px;border:1px solid rgba(255,255,255,.25);box-shadow:0 10px 30px rgba(91,63,176,.5);cursor:grab;user-select:none}",
     ".k-bubble[hidden]{display:none}",
     ".k-bubble.on{box-shadow:0 0 0 3px rgba(94,234,212,.4),0 10px 30px rgba(91,63,176,.5)}",
@@ -2690,14 +3922,21 @@ function buildUi() {
   live.appendChild(liveCard);
 
   var qCard = el("div", "k-card");
-  qCard.appendChild(el("div", "k-label", "question"));
+  var qLabel = el("div", "k-label", "question");
+  ui.typeBadge = el("span", "k-badge", "");
+  qLabel.appendChild(ui.typeBadge);
+  qCard.appendChild(qLabel);
   ui.question = el("div", "k-value", "join a game to start");
   qCard.appendChild(ui.question);
   qCard.appendChild(el("div", "k-label", "answer"));
   ui.answer = el("div", "k-answer", "—");
   qCard.appendChild(ui.answer);
+  ui.note = el("div", "k-note", "");
+  qCard.appendChild(ui.note);
   ui.frameInfo = el("div", "k-muted", "");
   qCard.appendChild(ui.frameInfo);
+  ui.deckInfo = el("div", "k-deck", "");
+  qCard.appendChild(ui.deckInfo);
   live.appendChild(qCard);
 
   ui.answerBtn = el("button", "k-btn primary", "Tap the answer");
@@ -3030,14 +4269,40 @@ function paintLive() {
     (state.answerSource && state.answerSource !== "socket" ? " · " + state.answerSource : "") +
     (state.socketAnswers ? " · " + state.socketAnswers + " sent" : "");
   ui.question.textContent = state.lastQuestion || "join a game to start";
-  var correct = currentCorrect();
-  ui.answer.textContent = correct.length
-    ? correct.map(function (c) { return c.answer; }).join(" / ")
-    : "—";
-  ui.answerBtn.disabled = !correct.length || !!state.answered;
+  var type = normType(state.lastType || "");
+  if (ui.typeBadge) ui.typeBadge.textContent = state.lastType ? typeLabel(type) : "";
+
+  var ans = currentAnswer();
+  var label = ans && ans.label ? ans.label : "";
+  if (!label) {
+    var correct = currentCorrect();
+    if (correct.length) label = correct.map(function (c) { return c.answer; }).join(" / ");
+  }
+  ui.answer.textContent = label || "—";
+
+  var note = "";
+  if (state.lastQuestion && isNonScoredType(type)) {
+    if (type === "content") note = "slide · nothing to answer, wait for the host";
+    else if (type === "scale" || type === "nps") {
+      var rng = (state.lastMeta && state.lastMeta.range) || null;
+      note = "opinion scale" + (rng ? " " + rng.start + "–" + rng.end : "") + " · no right answer, any pick scores 0";
+    } else note = "no right answer · " + typeLabel(type) + " block, never auto-answered";
+  } else if (state.lastQuestion && !label && type && type !== "content") {
+    note = "looking up the answer…";
+  }
+  if (ui.note) {
+    ui.note.textContent = note;
+    ui.note.style.display = note ? "" : "none";
+  }
+
+  var canTap = !!label && !state.answered && !isNonScoredType(type);
+  ui.answerBtn.disabled = !canTap;
   ui.answerBtn.textContent = state.answered
     ? "answered · " + state.answered
-    : (correct.length > 1 ? "Tap " + correct.length + " answers" : "Tap the answer");
+    : (isNonScoredType(type) && state.lastQuestion ? "no right answer"
+      : (ans && (ans.kind === "choices") && ans.indexes && ans.indexes.length > 1
+        ? "Tap " + ans.indexes.length + " answers"
+        : "Tap the answer"));
   ui.auto.checked = state.settings.auto;
   ui.delay.value = String(state.settings.delay);
 
@@ -3071,11 +4336,26 @@ function paintLive() {
   if (state.lastType) info += (info ? " · " : "") + state.lastType;
   ui.frameInfo.textContent = info;
 
+  if (ui.deckInfo) {
+    var det = state.detectedDeck;
+    var lines = [];
+    if (det && (det.title || det.uuid)) {
+      lines.push("detected deck: " + (det.title || "(untitled)") +
+        (det.uuid ? " · " + det.uuid : "") + (det.source ? " · " + det.source : ""));
+    } else if (state.quizTitle) {
+      lines.push("deck title: " + state.quizTitle);
+    }
+    if (state.deckStatus && state.deckStatus !== "found") {
+      lines.push("deck lookup: " + state.deckStatus + (state.quizTitle ? " (" + state.quizTitle + ")" : ""));
+    }
+    ui.deckInfo.textContent = lines.join(" · ");
+  }
+
   ui.log.innerHTML = "";
   for (var i = state.history.length - 1; i >= 0; i--) {
     var item = el("div", "k-log-item");
     item.appendChild(el("b", null, state.history[i].answer || "—"));
-    item.appendChild(el("span", null, state.history[i].question));
+    item.appendChild(el("span", null, (state.history[i].type ? "[" + state.history[i].type + "] " : "") + state.history[i].question));
     ui.log.appendChild(item);
   }
 }
@@ -3111,8 +4391,15 @@ function paintQuiz(cards) {
   for (var q = 0; q < state.quiz.questions.length; q++) {
     var item = state.quiz.questions[q];
     var box = el("div", "k-q");
-    box.appendChild(el("b", null, item.index + ". " + item.question));
-    box.appendChild(el("em", null, item.answer || "—"));
+    var head = el("b", null, item.index + ". " + item.question);
+    if (item.type) head.appendChild(el("span", "k-badge", typeLabel(item.type)));
+    box.appendChild(head);
+    var shown = item.answer;
+    if (!shown && isNonScoredType(item.type)) {
+      shown = item.type === "scale" || item.type === "nps" ? "opinion scale · no right answer"
+        : item.type === "content" ? "slide" : "no right answer (" + typeLabel(item.type) + ")";
+    }
+    box.appendChild(el("em", null, shown || "—"));
     ui.quizKey.appendChild(box);
   }
 }
@@ -3243,12 +4530,18 @@ window.__amethystKahoot = {
   toggle: togglePanel,
   ingest: ingestFrame,
   current: function () {
+    var ans = currentAnswer();
     return {
       question: state.lastQuestion,
-      answer: currentCorrect().map(function (c) { return c.answer; }).join(" / "),
-      choices: state.lastChoices
+      type: normType(state.lastType || ""),
+      answer: ans ? ans.label : "",
+      kind: ans ? ans.kind : "",
+      typed: ans,
+      choices: state.lastChoices,
+      deck: state.detectedDeck || null
     };
   },
+  deck: function () { return state.detectedDeck || null; },
   click: clickChoice,
   tap: tapCorrect,
   sync: syncStore,
