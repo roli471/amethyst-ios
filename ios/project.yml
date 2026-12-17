@@ -24,7 +24,7 @@ targets:
       properties:
         CFBundleDisplayName: amethyst
         CFBundleShortVersionString: "3.3.6"
-        CFBundleVersion: "19"
+        CFBundleVersion: "20"
         AMETHYST_SITES: "anton,kahoot"
         AMETHYST_DEFAULT_SITE: anton
         UILaunchScreen: {}
@@ -67,7 +67,7 @@ targets:
       properties:
         CFBundleDisplayName: Kahoot
         CFBundleShortVersionString: "3.3.6"
-        CFBundleVersion: "19"
+        CFBundleVersion: "20"
         AMETHYST_SITES: "kahoot"
         AMETHYST_DEFAULT_SITE: kahoot
         UILaunchScreen: {}
