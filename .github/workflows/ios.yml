@@ -39,7 +39,7 @@ jobs:
       - name: archive
         working-directory: ios
         run: |
-          for SCHEME in AntonCheat Kahoot; do
+          for SCHEME in AntonCheat Kahoot Quizlet; do
             xcodebuild \
               -project AntonCheat.xcodeproj \
               -scheme "$SCHEME" \
@@ -73,6 +73,7 @@ jobs:
           }
           package AntonCheat AntonCheat-ios.ipa
           package Kahoot Kahoot-ios.ipa
+          package Quizlet Quizlet-ios.ipa
 
       - uses: actions/upload-artifact@v4
         with:

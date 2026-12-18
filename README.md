@@ -9,7 +9,7 @@ Everything is local: **no proxy, no certificate, no server, no modified ANTON
 build.** The optional ghost link is the only network feature and it is off by
 default.
 
-**Version:** 3.3.6 · **Codename:** amethyst · **Injector:** ~268 KB
+**Version:** 3.3.7 · **Codename:** amethyst · **Injector:** ~268 KB (+ Kahoot 0.6.0 · Quizlet 0.1.0)
 
 **Web:** https://ropro15.github.io/anton-cheat/ · **IPA:** [latest release](https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa)
 
@@ -33,6 +33,61 @@ Its Quiz tab browses any public quiz on create.kahoot.it.
 - Source: `kahoot/` — `cd kahoot && npm install && node tools/build.mjs && node tools/test.mjs`
 - Downloads: `amethyst-kahoot.user.js`, `amethyst-kahoot-userscripts.zip`,
   `amethyst-kahoot-extension.zip`, `kahoot-bookmarklet.txt`, `kahoot-probe.js`.
+
+## Quizlet
+
+The unified IPA also opens **quizlet.com**. It bundles all three host-guarded
+injectors; single-tap the title bar and pick **Open quizlet** (or switch
+between ANTON, Kahoot and Quizlet). There is also a **Quizlet-only IPA** —
+`Quizlet-ios.ipa` — that boots straight to quizlet.com with only the Quizlet
+injector.
+
+Amethyst Quizlet reads the set from Quizlet's Next.js state (`__NEXT_DATA__`
+dehydrated Redux), the rendered terms list / flashcard faces, live JSON
+responses captured from the page's own `fetch`/XHR, or its local cache. It
+matches the prompt on screen against the term index and answers Learn, Test
+(choice + matching dropdowns), Write and Spell, offers Flip/Next on Flashcards,
+and pairs tiles on Match boards with failed-combo tracking. The panel has
+Answer, Match, Terms (filter + manual import) and Config tabs, auto-answer,
+auto-advance, auto-solve match and highlighting.
+
+- Web: https://ropro15.github.io/anton-cheat/quizlet/
+- Download: `Quizlet-ios.ipa` or `AntonCheat-ios.ipa`
+- Source: `quizlet/` — `node tools/build.mjs && node tools/test.mjs`
+- Downloads: `amethyst-quizlet.user.js`, `amethyst-quizlet-userscripts.zip`,
+  `amethyst-quizlet-extension.zip`, `quizlet-bookmarklet.txt`,
+  `quizlet-probe.js`.
+
+## What's new in v3.3.7
+
+- **Quizlet support (injector 0.1.0):** a new on-device injector for
+  quizlet.com / quizlet.live, shipped as userscript, extension, bookmarklet,
+  probe and the `Quizlet` iOS target.
+- **Set loading, four sources:** `__NEXT_DATA__` (`studiableItems[].cardSides`),
+  DOM terms rows / flashcard faces, captured `fetch`/XHR JSON responses and a
+  size-capped `localStorage` cache (24 sets, 1.8 MB).
+- **Prompt matching:** exact lookup first, then boundary-checked mentions inside
+  sentences (longest keys first); options scored exact (100), trailing
+  punctuation stripped (95), answer prefix stripped like "A. " (92), mention in
+  option (70), option in answer (42); ≥ 40 passes.
+- **Modes answered:** Learn/Test multiple-choice tiles clicked through the
+  page's own listener; typed answers set via the native value setter + `input`
+  /`change` and submitted with Check/Answer/Enter; matching dropdowns resolved
+  by row text and real option value; Flashcards flip and advance; Match pairs
+  first tile with its complement, confirms clearance or marks the combo failed.
+- **Panel:** shadow-DOM draggable gem bubble + shell, Answer / Match / Terms /
+  Config tabs, copy answer, rescan, auto-answer with interval slider,
+  auto-advance, auto-solve match, highlighting, manual term import,
+  `localStorage` settings and a recent activity log.
+- **SPA-aware:** URL changes drop a previous set's terms and reload; mode
+  changes inside the same set keep the deck; injector hosts are guarded to
+  quizlet.com / quizlet.live.
+- **Tests:** jsdom suite (14 groups) covers set rows, `__NEXT_DATA__` deck,
+  flashcards, Learn choice, fuzzy/prefix options, typed input, auto loop,
+  dropdowns, match pairing, cache fallback, network capture, manual terms,
+  SPA navigation and panel actions.
+- **Three IPAs:** `AntonCheat-ios.ipa` (ANTON + Kahoot + Quizlet),
+  `Kahoot-ios.ipa`, `Quizlet-ios.ipa`, all rebuilt at 3.3.7 (build 21).
 
 ## What's new in v3.3.6
 

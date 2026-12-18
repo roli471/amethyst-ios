@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Amethyst for ANTON + Kahoot</title>
-<meta name="description" content="Amethyst — an on-device answer key, autopilot and score lab for anton.app, plus a live answer key and quiz browser for kahoot.it. iOS wrapper, browser extension, userscript, zero servers.">
+<title>Amethyst for ANTON + Kahoot + Quizlet</title>
+<meta name="description" content="Amethyst — an on-device answer key, autopilot and score lab for anton.app, a live answer key for kahoot.it, and an answer key + match solver for quizlet.com. iOS wrapper, browser extension, userscript, zero servers.">
 <meta name="theme-color" content="#08060d">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 27 11l-4 15H9L5 11 16 3Z' fill='none' stroke='%23b18cff' stroke-width='2'/%3E%3C/svg%3E">
@@ -26,6 +26,7 @@
       <a href="browser.html">Browser</a>
       <a href="apple.html">Apple guide</a>
       <a href="kahoot/">Kahoot</a>
+      <a href="quizlet/">Quizlet</a>
       <a href="#play">Play</a>
       <a href="remote.html">Remote</a>
       <a href="#install">Install</a>
@@ -36,7 +37,7 @@
 
 <main>
   <section class="hero wrap">
-    <span class="eyebrow"><i></i> v3.3.1 · answer key, autopilot, score lab</span>
+    <span class="eyebrow"><i></i> v3.3.7 · answer key, autopilot, score lab · + Kahoot · + Quizlet</span>
     <h1>ANTON, <span class="accent">solved.</span></h1>
     <p class="lead">
       The live level player already knows every answer. Amethyst reads it, rings the
@@ -52,6 +53,7 @@
       <a class="btn ghost" href="play.html">Frame player</a>
       <a class="btn ghost" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa">Download iOS IPA</a>
       <a class="btn ghost" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/Kahoot-ios.ipa">Kahoot-only IPA</a>
+      <a class="btn ghost" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/Quizlet-ios.ipa">Quizlet-only IPA</a>
       <a class="btn ghost" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/AmethystSafari-mac.app.zip">Safari extension</a>
     </div>
     <div class="hero-stats">
@@ -132,6 +134,26 @@
         <a class="btn primary" href="kahoot/">Open the Kahoot page</a>
         <a class="btn" href="kahoot/demo.html">Demo</a>
         <a class="btn ghost" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/amethyst-kahoot-extension.zip">Extension zip</a>
+      </div>
+    </article>
+  </section>
+
+  <section class="section wrap" id="quizlet">
+    <div class="section-head">
+      <h2>Also: Quizlet</h2>
+      <p>same wrapper, third site</p>
+    </div>
+    <article class="card">
+      <div class="num">NEW / QUIZLET</div>
+      <h3>Answer key + match solver for quizlet.com</h3>
+      <p>Amethyst Quizlet reads the set from Next.js state, the terms list, live JSON
+      responses or its local cache, matches the prompt on screen and answers Learn,
+      Test, Write, Spell and Flashcards — plus pairs Match tiles. The unified IPA opens
+      it: single-tap the title bar and pick <b>Open quizlet</b>; there is also a
+      <b>Quizlet-only IPA</b>.</p>
+      <div class="hero-actions" style="margin-top:14px">
+        <a class="btn primary" href="quizlet/">Open the Quizlet page</a>
+        <a class="btn ghost" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/amethyst-quizlet-extension.zip">Extension zip</a>
       </div>
     </article>
   </section>

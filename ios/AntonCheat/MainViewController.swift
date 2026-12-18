@@ -32,17 +32,20 @@ final class MainViewController: UIViewController {
     private var titleTapTimes: [Date] = []
     private var titleMenuWork: DispatchWorkItem?
 
-    /// One wrapper, two sites. The injector is host-guarded, so the ANTON
-    /// script only mounts on anton.app and the Kahoot script only on
-    /// kahoot.it, whichever page the web view is on.
+    /// One wrapper, several sites. The injector is host-guarded, so the ANTON
+    /// script only mounts on anton.app, the Kahoot script only on kahoot.it
+    /// and the Quizlet script only on quizlet.com / quizlet.live, whichever
+    /// page the web view is on.
     private enum Site: String {
         case anton
         case kahoot
+        case quizlet
 
         var home: URL {
             switch self {
             case .anton: return URL(string: "https://anton.app/")!
             case .kahoot: return URL(string: "https://kahoot.it/")!
+            case .quizlet: return URL(string: "https://quizlet.com/")!
             }
         }
 
@@ -52,6 +55,7 @@ final class MainViewController: UIViewController {
             switch self {
             case .anton: return ["anton.app"]
             case .kahoot: return ["kahoot.it", "play.kahoot.it", "create.kahoot.it"]
+            case .quizlet: return ["quizlet.com", "quizlet.live"]
             }
         }
     }
@@ -62,6 +66,7 @@ final class MainViewController: UIViewController {
             switch site {
             case .anton: return ("AntonCheat", Site.anton.hosts)
             case .kahoot: return ("AmethystKahoot", Site.kahoot.hosts)
+            case .quizlet: return ("AmethystQuizlet", Site.quizlet.hosts)
             }
         }
     }
@@ -69,25 +74,25 @@ final class MainViewController: UIViewController {
     private static let siteKey = "amethyst.site"
 
     /// The build decides which sites it carries: the unified Amethyst IPA has
-    /// both, the Kahoot IPA only Kahoot. Values come from Info.plist so the two
-    /// targets share one view controller.
+    /// all three, each single-site IPA only its own. Values come from
+    /// Info.plist so the targets share one view controller.
     private struct AppConfig {
         let sites: [Site]
         let defaultSite: Site
         let name: String
 
         static func fromBundle() -> AppConfig {
-            let raw = (Bundle.main.object(forInfoDictionaryKey: "AMETHYST_SITES") as? String) ?? "anton,kahoot"
+            let raw = (Bundle.main.object(forInfoDictionaryKey: "AMETHYST_SITES") as? String) ?? "anton,kahoot,quizlet"
             let parsed = raw
                 .split(separator: ",")
                 .compactMap { Site(rawValue: String($0).trimmingCharacters(in: .whitespaces)) }
-            let sites = parsed.isEmpty ? [.anton, .kahoot] : parsed
+            let sites = parsed.isEmpty ? [.anton, .kahoot, .quizlet] : parsed
             let fallback = sites[0]
             let wanted = (Bundle.main.object(forInfoDictionaryKey: "AMETHYST_DEFAULT_SITE") as? String)
                 .flatMap { Site(rawValue: $0) } ?? fallback
             let def = sites.contains(wanted) ? wanted : fallback
             let name = (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-                ?? (def == .kahoot ? "Kahoot" : "amethyst")
+                ?? (def == .kahoot ? "Kahoot" : def == .quizlet ? "Quizlet" : "amethyst")
             return AppConfig(sites: sites, defaultSite: def, name: name)
         }
     }
@@ -466,7 +471,8 @@ final class MainViewController: UIViewController {
         if titleTapTimes.count >= 5 {
             titleTapTimes.removeAll()
             sendToJS("(window.__amethyst && window.__amethyst.toggle()); " +
-                     "(window.__amethystKahoot && window.__amethystKahoot.toggle());")
+                     "(window.__amethystKahoot && window.__amethystKahoot.toggle()); " +
+                     "(window.__amethystQuizlet && window.__amethystQuizlet.toggle());")
             haptic(style: "medium")
             return
         }
@@ -483,10 +489,11 @@ final class MainViewController: UIViewController {
     @objc private func showMenu() {
         let sheet = UIAlertController(title: config.name, message: nil, preferredStyle: .actionSheet)
         if config.sites.count > 1 {
-            let other: Site = site == .anton ? .kahoot : .anton
-            sheet.addAction(UIAlertAction(title: "Open \(other.label)", style: .default) { [weak self] _ in
-                self?.switchSite(to: other)
-            })
+            for other in config.sites where other != site {
+                sheet.addAction(UIAlertAction(title: "Open \(other.label)", style: .default) { [weak self] _ in
+                    self?.switchSite(to: other)
+                })
+            }
         }
         sheet.addAction(UIAlertAction(title: "Reload", style: .default) { [weak self] _ in self?.reload() })
         sheet.addAction(UIAlertAction(title: "Home", style: .default) { [weak self] _ in self?.loadHome() })

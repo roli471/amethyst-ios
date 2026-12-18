@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Amethyst Quizlet",
+  "short_name": "Amethyst Quizlet",
+  "version": "0.1.0",
+  "description": "On-device answer key, auto-answer and match solver for quizlet.com.",
+  "homepage_url": "https://ropro15.github.io/anton-cheat/quizlet/",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Amethyst Quizlet"
+  },
+  "permissions": [],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://quizlet.com/*",
+        "https://*.quizlet.com/*",
+        "https://quizlet.live/*",
+        "https://*.quizlet.live/*"
+      ],
+      "js": ["amethyst-quizlet.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}

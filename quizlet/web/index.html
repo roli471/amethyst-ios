@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Amethyst Quizlet — on-device answer key</title>
+<meta name="description" content="Amethyst Quizlet — a local panel for quizlet.com that reads the set, shows the answer for the prompt on screen, answers Learn, Test, Write, Spell and Flashcards, and pairs Match tiles.">
+<meta name="theme-color" content="#07050c">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 4 27 12l-4 15H9L5 12 16 4Z' fill='none' stroke='%23b18cff' stroke-width='2'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="logo" href="index.html">
+      <span class="mark">✦</span>
+      <span>AMETHYST<em> //</em> <span class="sub">QUIZLET</span></span>
+    </a>
+    <nav class="nav">
+      <a href="index.html" class="active">Home</a>
+      <a href="#install">Install</a>
+      <a href="#how">How it works</a>
+      <a href="../">Amethyst</a>
+      <a class="btn sm" href="https://quizlet.com/" target="_blank" rel="noopener">Open Quizlet</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <span class="eyebrow"><i></i> v0.1.0 · answer key · match solver · no server</span>
+    <h1>Every prompt.<br><span class="accent">The right answer.</span></h1>
+    <p class="lead">
+      A panel for <b>quizlet.com</b> that reads the set from the page, the network or
+      the cache — then matches the prompt on screen against the term index. It highlights
+      the answer, can answer for you in Learn, Test, Write, Spell and Flashcards, and
+      pairs tiles on Match boards. Nothing leaves the tab.
+    </p>
+    <div class="hero-actions">
+      <a class="btn primary" href="#install">Install it</a>
+      <a class="btn ghost" href="https://quizlet.com/" target="_blank" rel="noopener">Open Quizlet</a>
+    </div>
+    <div class="hero-stats">
+      <div><strong>0</strong><span>servers</span></div>
+      <div><strong>0</strong><span>proxies</span></div>
+      <div><strong>~116 KB</strong><span>one injector</span></div>
+      <div><strong>5</strong><span>study modes answered</span></div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <article class="card">
+      <span class="badge on">set reader</span>
+      <h3>Four ways to load a set</h3>
+      <p><code class="inline">__NEXT_DATA__</code> dehydrated state, the visible terms list and
+      flashcard faces, live JSON responses captured from page <code class="inline">fetch</code>/XHR,
+      and a local cache of the last sets you opened. Open a set once and it stays readable.</p>
+    </article>
+    <article class="card">
+      <span class="badge">modes</span>
+      <h3>Answer key + auto-answer</h3>
+      <p>Matches the prompt against the set index (exact first, then inline mentions),
+      picks the nearest option, fills typed answers through the native setter, and
+      selects matching dropdowns by value. Toggle auto-answer and it clicks for you.</p>
+    </article>
+    <article class="card">
+      <span class="badge">match</span>
+      <h3>Pair solver</h3>
+      <p>Finds the tiles on screen, knows which word pairs with which definition, clicks
+      a first tile, waits for its complement, clicks it, confirms the pair cleared and
+      retries a different combo if the board rejects it.</p>
+    </article>
+  </section>
+
+  <section id="install">
+    <div class="section-head">
+      <h2>Install</h2>
+      <p>pick the shape that matches your device</p>
+    </div>
+
+    <div class="grid">
+      <article class="card">
+        <span class="badge on">easiest · iphone / ipad</span>
+        <h3>Userscripts app</h3>
+        <p>Free App Store app, one file, loads on every quizlet.com page.</p>
+        <ol class="steps">
+          <li>Install <b>Userscripts</b> from the App Store.</li>
+          <li>Set its folder: On My iPhone → <b>Userscripts</b>.</li>
+          <li>Download <b>amethyst-quizlet-userscripts.zip</b>, unzip in Files, move the <b>.js</b> into that folder.</li>
+          <li>Settings → Apps → Safari → Extensions → Userscripts → on → All Websites → Allow.</li>
+          <li>Open <b>quizlet.com</b>. The gem appears by itself.</li>
+        </ol>
+        <div class="row" style="margin-top:12px">
+          <a class="btn sm primary" href="dist/amethyst-quizlet-userscripts.zip" download>Download userscript zip</a>
+          <a class="btn sm" href="dist/amethyst-quizlet.user.js" download>Raw .user.js</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <span class="badge on">ios · no safari plugin</span>
+        <h3>Amethyst app</h3>
+        <p>The same injector inside a small browser. A Quizlet-only IPA, or one IPA with
+        ANTON + Kahoot + Quizlet.</p>
+        <ol class="steps">
+          <li>Sideload <b>Quizlet-ios.ipa</b> with AltStore, Sideloadly or TrollStore.</li>
+          <li>Open the app — it boots straight to quizlet.com.</li>
+          <li>Open a set or a study mode; the gem appears.</li>
+          <li>Tap the title bar 5× for the panel if the gem is hidden.</li>
+        </ol>
+        <div class="row" style="margin-top:12px">
+          <a class="btn sm primary" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/Quizlet-ios.ipa">Quizlet IPA</a>
+          <a class="btn sm" href="https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa">ANTON + Kahoot + Quizlet IPA</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <span class="badge">desktop</span>
+        <h3>Chrome / Edge extension</h3>
+        <p>Automatic on every quizlet.com page, no per-load tap.</p>
+        <ol class="steps">
+          <li>Download <b>amethyst-quizlet-extension.zip</b> and unzip it.</li>
+          <li>Open <code class="inline">chrome://extensions</code> → developer mode.</li>
+          <li><b>Load unpacked</b> → pick the folder with <code class="inline">manifest.json</code>.</li>
+          <li>Open <b>quizlet.com</b>; reload once if it was already open.</li>
+        </ol>
+        <div class="row" style="margin-top:12px">
+          <a class="btn sm primary" href="dist/amethyst-quizlet-extension.zip" download>Download extension zip</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <span class="badge">no install</span>
+        <h3>Bookmarklet</h3>
+        <p>One bookmark, tap it on any quizlet.com tab.</p>
+        <ol class="steps">
+          <li>Copy the bookmarklet below.</li>
+          <li>Bookmark <b>quizlet.com</b>, then edit the bookmark.</li>
+          <li>Replace the address with the bookmarklet.</li>
+          <li>Open the bookmark on the set or study page. It reads the current set immediately; later page changes inside Quizlet keep the panel alive.</li>
+        </ol>
+        <div class="row" style="margin-top:12px">
+          <button class="btn sm primary" id="copy-bm">Copy bookmarklet</button>
+          <a class="btn sm" href="dist/quizlet-bookmarklet.txt" download>Download .txt</a>
+        </div>
+      </article>
+    </div>
+
+    <div class="callout">
+      <h3>Shortcuts (no extension at all)</h3>
+      <p>
+        Add <b>Run JavaScript on Webpage</b>, paste
+        <a href="dist/amethyst-quizlet.user.js" style="color:var(--accent)">amethyst-quizlet.user.js</a>,
+        set the shortcut's <b>Receive</b> to <b>Web Pages</b> only, then run it from
+        <b>Share</b> on the quizlet.com tab. Add <b>Show Result</b> and it prints a
+        status line. Probe:
+        <a href="dist/quizlet-probe.js" style="color:var(--accent)">quizlet-probe.js</a> (1 KB) —
+        paste it on a page to read the loaded set count and current scan.
+      </p>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="section-head">
+      <h2>How it works</h2>
+      <p>the set is the key</p>
+    </div>
+    <article class="card">
+      <p>
+        A Quizlet set is a list of terms: a word on one side and a definition on the other.
+        The injector gathers that list from whichever place is richest on the page —
+        Quizlet's Next.js state (<code class="inline">studiableItems[].cardSides</code>),
+        the rendered terms list or flashcards, JSON responses the page itself fetches, or
+        the local cache — then builds a lookup index in both directions. When a prompt
+        appears, the scanner reads the visible text, finds the term that matches it, and
+        resolves the other side as the answer. Options are scored against that answer so
+        the panel can ring the right choice, fill a typed field, choose a dropdown option
+        after the row label is matched, or plan a Match pair. Everything runs in the page:
+        no proxy, no certificate, no account, no remote calls.
+      </p>
+      <p class="mono" style="white-space:pre-wrap;margin-top:12px">Sources → index → scan → answer
+  __NEXT_DATA__  ┐
+  DOM terms list ├─ terms[] ─ lookup / loose keys ─ scan visible blocks
+  fetch / XHR    │                                     ├─ option + score
+  cache          │                                     ├─ input (typed)
+  manual paste   ┘                                     ├─ select (dropdown)
+                                                      ├─ match tile pairing
+                                                      └─ advance button</p>
+    </article>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Panel</h2>
+      <p>shadow-DOM bubble + shell, four tabs</p>
+    </div>
+    <div class="grid">
+      <article class="card">
+        <span class="badge">answer</span>
+        <h3>Current prompt</h3>
+        <p>Shows the prompt, the answer, the nearby options and a note explaining what
+        was found. <b>Answer now</b> acts on the current scan; <b>Rescan</b> reloads;
+        <b>Copy answer</b> puts it on your clipboard.</p>
+      </article>
+      <article class="card">
+        <span class="badge">match</span>
+        <h3>Match board</h3>
+        <p>Live tile chips, pairs-cleared counter, failed combos skipped, <b>Solve match</b>
+        for a burst run and an <b>Auto-solve match boards</b> switch for the whole session.</p>
+      </article>
+      <article class="card">
+        <span class="badge">terms</span>
+        <h3>Terms list + manual</h3>
+        <p>Filter the loaded terms, click any row to copy its definition, or paste
+        <code class="inline">word | definition</code> lines (also <code class="inline"> - </code>
+        and tab-separated) to add your own terms for sets that are not loaded.</p>
+      </article>
+      <article class="card">
+        <span class="badge">config</span>
+        <h3>Switches</h3>
+        <p>Auto-answer, auto-advance (clicks Next when nothing is left to answer),
+        auto-solve match, highlight, bubble visibility, open-on-load, scan interval,
+        cache clear and a recent activity log.</p>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Honest notes</h2>
+      <p>what the injector knows and does not</p>
+    </div>
+    <article class="card">
+      <ul class="steps">
+        <li><b>Sets load only after the deck is readable.</b> On a set page Quizlet ships
+        the full deck in state, so the terms are there at load. A signed-out study page
+        redirects to sign-up before any mode exists.</li>
+        <li><b>Match pairing needs the terms to resolve tiles.</b> Every tile must match a
+        known term or definition; a set with ambiguous one-word sides can make two tiles
+        look alike. Failed combos are marked and skipped; reset counters from the Match tab.</li>
+        <li><b>Flashcards are not answered in place.</b> <b>Flip / Next</b> flips the card
+        face and advances through the deck with the page's own buttons.</li>
+        <li><b>Third-party widgets and reCAPTCHA-style checks stay human.</b> The panel
+        reads and drives Quizlet's own controls; it does not defeat bot checks.</li>
+      </ul>
+    </article>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>Files</h2>
+      <p>same source, four shapes</p>
+    </div>
+    <article class="card">
+      <p class="mono" style="line-height:1.9">
+        web/amethyst-quizlet.js &nbsp;# page build<br>
+        extension/ &nbsp;# Chrome / Edge unpacked<br>
+        dist/amethyst-quizlet.user.js &nbsp;# userscript<br>
+        dist/amethyst-quizlet-userscripts.zip &nbsp;# iOS folder<br>
+        dist/amethyst-quizlet-extension.zip &nbsp;# unpacked zip<br>
+        dist/quizlet-bookmarklet.txt &nbsp;# bookmarklet<br>
+        dist/quizlet-probe.js &nbsp;# shortcuts probe
+      </p>
+    </article>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    Amethyst Quizlet · local only · <a href="https://github.com/Ropro15/anton-cheat">source</a> ·
+    built with the Amethyst pipeline
+  </div>
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var bm = "";
+  function toast(text) {
+    var el = document.getElementById("toast");
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.classList.remove("show"); }, 1800);
+  }
+  fetch("dist/quizlet-bookmarklet.txt", { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error("missing")); })
+    .then(function (code) { bm = code.trim(); })
+    .catch(function () {});
+  document.getElementById("copy-bm").onclick = function () {
+    if (!bm) { toast("bookmarklet still loading"); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(bm).then(
+        function () { toast("bookmarklet copied · " + Math.round(bm.length / 1024) + " KB"); },
+        function () { toast("copy blocked — long-press the download"); }
+      );
+    } else {
+      toast("copy not available here");
+    }
+  };
+})();
+</script>
+</body>
+</html>

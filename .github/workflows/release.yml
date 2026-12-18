@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "release tag, e.g. v3.3.6"
+        description: "release tag, e.g. v3.3.7"
         required: true
-        default: "v3.3.6"
+        default: "v3.3.7"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -37,6 +37,10 @@ jobs:
         working-directory: kahoot
         run: node tools/build.mjs
 
+      - name: build quizlet injector
+        working-directory: quizlet
+        run: node tools/build.mjs
+
       - name: xcode
         run: |
           xcodebuild -version
@@ -52,7 +56,7 @@ jobs:
       - name: archive
         working-directory: ios
         run: |
-          for SCHEME in AntonCheat Kahoot; do
+          for SCHEME in AntonCheat Kahoot Quizlet; do
             xcodebuild \
               -project AntonCheat.xcodeproj \
               -scheme "$SCHEME" \
@@ -86,6 +90,7 @@ jobs:
           }
           package AntonCheat AntonCheat-ios.ipa
           package Kahoot Kahoot-ios.ipa
+          package Quizlet Quizlet-ios.ipa
 
       - name: package web assets
         run: |
@@ -145,6 +150,19 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
+          **Amethyst v3.3.7** — Quizlet joins the kitchen: a new on-device injector for quizlet.com and quizlet.live reads a set from Next.js state, the terms list, live API traffic or the local cache, matches the prompt on screen against the set index and answers Learn, Test, Write, Spell and Flashcards — plus a pair-finding Match solver. It ships as `Quizlet-ios.ipa` (Quizlet only) and inside `AntonCheat-ios.ipa` (ANTON + Kahoot + Quizlet). The Quizlet injector is 0.1.0.
+
+          ### What's new in 3.3.7
+          - **Quizlet injector 0.1.0**: one host-guarded bundle for quizlet.com and quizlet.live — userscript, extension, bookmarklet, probe, and the `Quizlet` iOS target.
+          - **Set loading, four sources**: `__NEXT_DATA__` dehydrated Redux (`studiableItems[].cardSides`), set-page rows and flashcard faces in the DOM, `fetch`/XHR JSON responses captured at runtime (`cardSides` / `word` + `definition` records), and a size-capped `localStorage` set cache.
+          - **Prompt matching**: exact key lookup first, then boundary-checked mentions inside sentences (longest keys first) with punctuation/case/quote/diacritic normalisation. Nearest option gets scored: exact, stripped trailing punctuation, "A. "/"1) " prefixes, substring, or mention-in-answer (fuzzy ≥ 40 passes, ≥ 70 on dropdowns).
+          - **Modes answered**: Learn, Test, Write and Spell — multiple-choice tiles clicked through the page's own handler (prefixed option labels supported), typed answers set through the native value setter plus `input`/`change` and submitted via Check/Answer button or Enter, matching dropdowns resolved by row text with the real option value selected.
+          - **Flashcards**: card front resolved to the definition; `Flip / Next` flips front→back through the face element and advances via Next on the back.
+          - **Match solver**: finds visible tiles by term/definition, clicks a first tile, waits for its complement, clicks it, watches the board to confirm the pair cleared or marks the combo failed and retries a different one; auto-solve toggle for live boards, burst mode for `Answer now`.
+          - **Panel**: shadow-DOM draggable bubble + shell, Answer / Match / Terms / Config tabs, prompt + big answer + options, copy answer, rescan, auto-answer with interval slider, auto-click Next when no answer is present, prompt/target highlight ring, term filter and manual-term import (`word | definition` lines) in localStorage, recent activity log.
+          - **SPA-aware**: URL changes on the Next.js app clear stale set terms and reload, mode changes keep the deck, failed reads retry on a timer. Hosts are guarded so the bundled script only mounts on quizlet.com / quizlet.live.
+          - **Tests**: jsdom harness (set rows, Next data deck, flashcards, Learn choice, fuzzy options, typed input, auto loop, matching dropdowns, match pairing, cache fallback, network capture, manual import, SPA navigation, panel actions).
+
           **Amethyst v3.3.6** — every Kahoot question type: jumble, slider, type answer, pin it and drop pin now resolve, render and publish their own payloads; non-scored blocks are recognised and left alone; decks auto-detect by title. The Kahoot injector is 0.6.0. Both IPAs: `AntonCheat-ios.ipa` (ANTON + Kahoot) and `Kahoot-ios.ipa` (Kahoot only).
 
           ### What's new in 3.3.6
@@ -439,6 +457,7 @@ jobs:
           gh release create "$TAG" \
             dist/AntonCheat-ios.ipa \
             dist/Kahoot-ios.ipa \
+            dist/Quizlet-ios.ipa \
             dist/amethyst.user.js \
             dist/amethyst-userscripts.zip \
             dist/bookmarklet.txt \
@@ -451,13 +470,19 @@ jobs:
             kahoot/dist/amethyst-kahoot-extension.zip \
             kahoot/dist/kahoot-bookmarklet.txt \
             kahoot/dist/kahoot-probe.js \
+            quizlet/dist/amethyst-quizlet.user.js \
+            quizlet/dist/amethyst-quizlet-userscripts.zip \
+            quizlet/dist/amethyst-quizlet-extension.zip \
+            quizlet/dist/quizlet-bookmarklet.txt \
+            quizlet/dist/quizlet-probe.js \
             --repo "${{ github.repository }}" \
-            --title "Amethyst $TAG for ANTON + Kahoot" \
+            --title "Amethyst $TAG for ANTON + Kahoot + Quizlet" \
             --notes-file RELEASE_NOTES.md \
             --latest \
             || gh release upload "$TAG" \
                  dist/AntonCheat-ios.ipa \
                  dist/Kahoot-ios.ipa \
+                 dist/Quizlet-ios.ipa \
                  dist/amethyst.user.js \
                  dist/amethyst-userscripts.zip \
                  dist/bookmarklet.txt \
@@ -470,5 +495,10 @@ jobs:
                  kahoot/dist/amethyst-kahoot-extension.zip \
                  kahoot/dist/kahoot-bookmarklet.txt \
                  kahoot/dist/kahoot-probe.js \
+                 quizlet/dist/amethyst-quizlet.user.js \
+                 quizlet/dist/amethyst-quizlet-userscripts.zip \
+                 quizlet/dist/amethyst-quizlet-extension.zip \
+                 quizlet/dist/quizlet-bookmarklet.txt \
+                 quizlet/dist/quizlet-probe.js \
                  --repo "${{ github.repository }}" --clobber
 
