@@ -8,7 +8,7 @@ on:
       tag:
         description: "release tag, e.g. v3.3.7"
         required: true
-        default: "v3.3.7"
+        default: "v3.4.0"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -150,7 +150,17 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
-          **Amethyst v3.3.7** — Quizlet joins the kitchen: a new on-device injector for quizlet.com and quizlet.live reads a set from Next.js state, the terms list, live API traffic or the local cache, matches the prompt on screen against the set index and answers Learn, Test, Write, Spell and Flashcards — plus a pair-finding Match solver. It ships as `Quizlet-ios.ipa` (Quizlet only) and inside `AntonCheat-ios.ipa` (ANTON + Kahoot + Quizlet). The Quizlet injector is 0.1.0.
+          **Amethyst v3.4.0** — English-first wrapper, Quizlet games, completion delay. The iOS wrapper now forces English (navigator.language, deviceGuiLanguage, Accept-Language on requests and fetch/XHR), ignores cancelled navigation errors instead of showing "Could not load the page", and the Quizlet injector 0.2.0 answers Blast, Blocks (Bausteine) and Charms (Juwelen). A Completion delay (1–30 s) holds every lesson finish, next-lesson hop and game round end in both live and normal modes. Three IPAs ship: `AntonCheat-ios.ipa` (ANTON + Kahoot + Quizlet), `Kahoot-ios.ipa`, `Quizlet-ios.ipa`.
+
+### What's new in 3.4.0
+- **Fully English UI**: document-start script pins navigator.language/languages to en-US, writes deviceGuiLanguage=en_us, sets html lang=en and adds Accept-Language en-US to fetch/XHR; wrapper loads send the same header, and CFBundleDevelopmentRegion is en.
+- **No more -999 alert**: NSURLErrorCancelled and frameLoadInterruptedByPolicyChange (WebKit 102) are treated as normal SPA/redirect cancellation — progress resets, no "Could not load the page" sheet.
+- **Quizlet Blast / Blocks / Charms (injector 0.2.0)**: routes /blast/<setId>, /blocks/<setId>, /charms/<setId> (and /<setId>/blast etc.) are recognised, prompts read from data-testid="prompt-text"/"smallPrompt", options from button.o1j29zlh and typed answers from input.iyv7i48 + Enter; answered questions wait for Next/advance. Auto-answer loop, Answer now and auto-advance all run on game pages.
+- **Completion delay (1–30 s)**: new Lesson/Tools field; holds the final slide's check/continue, Win 3★ (tap again to skip), slow complete finish, Marathon next-lesson hop and game retry/auto score after the round ends. Optional countdown toast.
+- **Auto inject score**: when a game round ends, wait the completion delay then submit the score over the real one.
+- **Versions**: ANTON injector 3.4.0, Quizlet injector 0.2.0, iOS 3.4.0 (build 22).
+
+**Amethyst v3.3.7** — Quizlet joins the kitchen: a new on-device injector for quizlet.com and quizlet.live reads a set from Next.js state, the terms list, live API traffic or the local cache, matches the prompt on screen against the set index and answers Learn, Test, Write, Spell and Flashcards — plus a pair-finding Match solver. It ships as `Quizlet-ios.ipa` (Quizlet only) and inside `AntonCheat-ios.ipa` (ANTON + Kahoot + Quizlet). The Quizlet injector is 0.1.0.
 
           ### What's new in 3.3.7
           - **Quizlet injector 0.1.0**: one host-guarded bundle for quizlet.com and quizlet.live — userscript, extension, bookmarklet, probe, and the `Quizlet` iOS target.

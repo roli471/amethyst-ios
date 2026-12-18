@@ -9,8 +9,8 @@
  * Source is split under src/ and stitched by tools/build.mjs.
  */
 
-var VERSION = "0.1.0";
-var BUILD_TAG = "amethyst-quizlet.0.1.0";
+var VERSION = "0.2.0";
+var BUILD_TAG = "amethyst-quizlet.0.2.0";
 
 if (window.__amethystQuizletLoaded) {
   if (document.getElementById("amethyst-quizlet-host")) return;

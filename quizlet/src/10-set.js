@@ -40,6 +40,9 @@ function modeFromLocation() {
   if (/\/spell(\/|$)/i.test(path)) return "spell";
   if (/\/flash-?cards(\/|$)/i.test(path)) return "flashcards";
   if (/\/gravity(\/|$)/i.test(path)) return "gravity";
+  if (/\/blast(\/|$)/i.test(path) || /\/\d{3,}\/blast(\/|$)/i.test(path)) return "blast";
+  if (/\/blocks(\/|$)/i.test(path) || /\/\d{3,}\/blocks(\/|$)/i.test(path)) return "blocks";
+  if (/\/charms(\/|$)/i.test(path) || /\/\d{3,}\/charms(\/|$)/i.test(path)) return "charms";
   if (/^\/(?:[a-z]{2}\/)?\d{3,}(?:\/|$)/i.test(path)) return "set";
   return "page";
 }

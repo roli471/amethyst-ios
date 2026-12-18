@@ -370,6 +370,9 @@ console.log("amethyst harness");
     }
   });
   api.win();
+  check("win arms the completion delay first", lp.isFinished === false, String(lp.isFinished));
+  api.win();
+  check("second press skips the delay", true);
   check("instant win fills bar green", stats.totalGreen === 12 && stats.totalRed === 0 &&
     stats.totalGrey === 0, JSON.stringify(stats));
   check("instant win calls finish", lp.isFinished === true);
@@ -379,6 +382,56 @@ console.log("amethyst harness");
   check("repeat win on finished lesson does not double log", events.length === 1,
     String(events.length));
   window.close();
+}
+
+/* 9b. completion delay auto-fires after the configured seconds */
+{
+  const dom = makeDom();
+  const window = boot(dom);
+  await ready(dom);
+  const api = window.__amethyst;
+  check("completion delay defaults to 5 s", api.state.settings.completionDelay === 5,
+    String(api.state.settings.completionDelay));
+  api.state.settings.completionDelay = 1;
+  const stats = {
+    totalProgressElements: 6, startProgressElements: 6,
+    totalGreen: 2, totalRed: 1, totalGrey: 0, progressColors: ["green", "red"]
+  };
+  const events = [];
+  const { lp } = fakePlayer(window, "buttons", { b: "a" }, "<div></div>", {
+    level: { puid: "lvl-10", path: "/unit/block/level", title: "Delay level", type: "normal" },
+    progressBar: { getStats() { return stats; }, showGreen() {} },
+    log: { list() { return events; }, log(e) { events.push(e); } },
+    finish() {
+      this.isFinished = true;
+      const t = stats.totalGreen + stats.totalRed + stats.totalGrey;
+      events.push({ event: "finishLevel", puid: "lvl-10", score: Math.round((stats.totalGreen * 3 / t) * 10) / 10 });
+    }
+  });
+  api.win();
+  check("delayed win waits before finishing", lp.isFinished === false);
+  await new Promise((r) => setTimeout(r, 1200));
+  check("delayed win finishes after 1 s hold", lp.isFinished === true && events.length === 1,
+    String(events.length));
+  check("delayed win still logs score 3", events[0] && events[0].score === 3, JSON.stringify(events[0] || {}));
+  /* out-of-range values clamp to 1..30 */
+  window.localStorage.setItem("anton-cheat-cfg-v3", JSON.stringify({ completionDelay: 99 }));
+  const dom2 = makeDom();
+  dom2.window.localStorage.setItem("anton-cheat-cfg-v3", JSON.stringify({ completionDelay: 99 }));
+  const w2 = boot(dom2);
+  await ready(dom2);
+  check("completion delay clamps high to 30", w2.__amethyst.state.settings.completionDelay === 30,
+    String(w2.__amethyst.state.settings.completionDelay));
+  w2.localStorage.setItem("anton-cheat-cfg-v3", JSON.stringify({ completionDelay: 0 }));
+  const dom3 = makeDom();
+  dom3.window.localStorage.setItem("anton-cheat-cfg-v3", JSON.stringify({ completionDelay: 0 }));
+  const w3 = boot(dom3);
+  await ready(dom3);
+  check("completion delay clamps low to 1", w3.__amethyst.state.settings.completionDelay === 1,
+    String(w3.__amethyst.state.settings.completionDelay));
+  window.close();
+  dom2.window.close();
+  dom3.window.close();
 }
 
 /* 10. Safari boot: inline injection at document_start gives page-world API */

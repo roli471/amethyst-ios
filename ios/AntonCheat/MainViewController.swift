@@ -118,6 +118,16 @@ final class MainViewController: UIViewController {
         configuration.defaultWebpagePreferences.preferredContentMode = .mobile
         configuration.websiteDataStore = .default()
 
+        // Force English everywhere: ANTON picks its UI language from
+        // navigator.language and localStorage.deviceGuiLanguage, so override
+        // both before any page script runs.
+        let languageScript = WKUserScript(
+            source: Self.englishScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        )
+        configuration.userContentController.addUserScript(languageScript)
+
         for (resource, hosts) in Self.injectors(in: config.sites) {
             guard let source = Self.loadInjection(resource) else { continue }
             let script = WKUserScript(
@@ -144,6 +154,53 @@ final class MainViewController: UIViewController {
     /// The user content controller retains its handler. Keep one weak proxy for
     /// the whole process so repeated controllers never pile up.
     private static var keepHandler: WeakScriptMessageHandler?
+
+    private static let englishScript = """
+    (function () {
+      try {
+        Object.defineProperty(navigator, 'language', { get: function () { return 'en-US'; }, configurable: true });
+        Object.defineProperty(navigator, 'languages', { get: function () { return ['en-US', 'en']; }, configurable: true });
+      } catch (e) {}
+      try { localStorage.setItem('deviceGuiLanguage', 'en_us'); } catch (e) {}
+      try {
+        var mark = function () { if (document.documentElement) document.documentElement.lang = 'en'; };
+        mark();
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mark, { once: true });
+      } catch (e) {}
+      try {
+        var origFetch = window.fetch;
+        if (typeof origFetch === 'function') {
+          window.fetch = function (input, init) {
+            try {
+              var headers = new Headers((init && init.headers) || (input && input.headers) || {});
+              if (!headers.has('Accept-Language')) headers.set('Accept-Language', 'en-US,en;q=0.9');
+              var merged = {};
+              if (init) { for (var k in init) { if (Object.prototype.hasOwnProperty.call(init, k)) merged[k] = init[k]; } }
+              merged.headers = headers;
+              init = merged;
+            } catch (e) {}
+            return origFetch.call(this, input, init);
+          };
+        }
+      } catch (e) {}
+      try {
+        var XP = XMLHttpRequest.prototype;
+        var origOpen = XP.open;
+        XP.open = function () {
+          var req = this;
+          var result = origOpen.apply(req, arguments);
+          try { req.setRequestHeader('Accept-Language', 'en-US,en;q=0.9'); } catch (e) {}
+          return result;
+        };
+      } catch (e) {}
+    })();
+    """
+
+    private static func englishRequest(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+        return request
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -431,7 +488,7 @@ final class MainViewController: UIViewController {
     // MARK: - Navigation
 
     private func loadHome() {
-        webView.load(URLRequest(url: site.home))
+        webView.load(Self.englishRequest(site.home))
     }
 
     private var titleText: String {
@@ -548,13 +605,28 @@ extension MainViewController: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         updateButtons()
         progress.isHidden = true
+        if isCancelledNavigation(error) { return }
         showLoadError(error)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         updateButtons()
         progress.isHidden = true
+        if isCancelledNavigation(error) { return }
         showLoadError(error)
+    }
+
+    /// NSURLErrorCancelled (-999) and frameLoadInterruptedByPolicyChange are
+    /// normal WebKit noise: SPA route changes, settings sheets and redirects
+    /// cancel an in-flight navigation without anything actually failing.
+    private func isCancelledNavigation(_ error: Error) -> Bool {
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain && ns.code == -999 { return true }
+        // WKError.frameLoadInterruptedByPolicyChange (102) — a redirect or
+        // scheme switch cut the load short; nothing failed.
+        if ns.domain == "WKErrorDomain" && ns.code == 102 { return true }
+        if ns.domain == "WebKitErrorDomain" && ns.code == 102 { return true }
+        return false
     }
 
     func webView(
@@ -579,6 +651,7 @@ extension MainViewController: WKNavigationDelegate {
         // The user scripts already ran at document start. This is a belt-and-braces
         // re-injection for WebKit's back/forward cache restores; both injectors are
         // idempotent and return early if they are already mounted.
+        webView.evaluateJavaScript(Self.englishScript, completionHandler: nil)
         for (resource, hosts) in Self.injectors(in: config.sites) {
             guard let source = Self.loadInjection(resource) else { continue }
             webView.evaluateJavaScript(Self.hostGuard(hosts: hosts, body: source), completionHandler: nil)
@@ -610,7 +683,9 @@ extension MainViewController: WKUIDelegate {
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         if navigationAction.targetFrame == nil {
-            webView.load(navigationAction.request)
+            var request = navigationAction.request
+            request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+            webView.load(request)
         }
         return nil
     }

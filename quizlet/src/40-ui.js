@@ -723,7 +723,8 @@ function ensureUi() {
 function modeLabel(mode) {
   var m = {
     learn: "Learn", test: "Test", write: "Write", match: "Match", flashcards: "Flashcards",
-    spell: "Spell", live: "Live", set: "Set", page: "Page", gravity: "Gravity"
+    spell: "Spell", live: "Live", set: "Set", page: "Page", gravity: "Gravity",
+    blast: "Blast", blocks: "Blocks", charms: "Charms"
   };
   return m[mode] || "Page";
 }

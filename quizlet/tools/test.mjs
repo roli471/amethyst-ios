@@ -110,7 +110,7 @@ const setDomRows = `
   const html = `<!DOCTYPE html><html><head><title>Basic Spanish Words Flashcards | Quizlet</title></head><body>
     <main>${setDomRows}</main></body></html>`;
   const { w, api } = await boot(html, "https://quizlet.com/1848820/basic-spanish-words-flash-cards/");
-  check("API exposed", !!api && api.version === "0.1.0");
+  check("API exposed", !!api && api.version === "0.2.0");
   check("set mode detected", api.state().mode === "set", api.state().mode);
   check("set id read from the URL", api.state().setId === "1848820", api.state().setId);
   check("DOM term rows loaded", api.state().termCount === 3, String(api.state().termCount));
@@ -465,6 +465,96 @@ const setDomRows = `
   check("zero-width and inverted question mark lookup", (api.lookup("\u200b¿Cómo estás?\u200b")[0] || {}).answer === "how are you");
   check("unknown text has no candidates", api.lookup("zzz not a term").length === 0);
   w.close();
+}
+
+/* 14. Blast route: typing input resolves the prompt and submits with Enter */
+{
+  const html = `<!DOCTYPE html><html><head><title>Basic Spanish Words | Quizlet</title></head><body>
+    ${nextData(SET_TERMS, "Basic Spanish Words", 1848820)}
+    <main>
+      <div data-testid="smallPrompt">bonita</div>
+      <div data-testid="prompt-container"><div data-testid="prompt-content"><div data-testid="prompt-text">bonita</div></div></div>
+      <div class="i1fepcnz"><input class="p27r46w" type="text" placeholder="Type the answer" /></div>
+    </main></body></html>`;
+  const { w, api } = await boot(html, "https://quizlet.com/blast/1848820");
+  check("blast mode detected", api.state().mode === "blast", api.state().mode);
+  const scan = api.scan();
+  check("blast typing scan is type kind", scan.kind === "type", scan.kind);
+  check("blast prompt read from the prompt text", scan.promptText === "bonita", scan.promptText);
+  check("blast answer resolved", scan.answer === "pretty", scan.answer);
+  check("blast marks the input", scan.hasInput === true);
+  let enters = 0;
+  const input = w.document.querySelector("input.p27r46w");
+  input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") enters++; });
+  api.act();
+  check("blast act filled the input", input.value === "pretty", input.value);
+  await sleep(80);
+  check("blast act pressed Enter once", enters === 1, String(enters));
+  w.close();
+}
+
+/* 15. Blocks route: shared game option buttons, answer click, Next advance */
+{
+  const html = `<!DOCTYPE html><html><head><title>Basic Spanish Words | Quizlet</title></head><body>
+    ${nextData(SET_TERMS, "Basic Spanish Words", 1848820)}
+    <main>
+      <div data-testid="prompt-container"><div data-testid="prompt-content"><div data-testid="prompt-text">la playa</div></div></div>
+      <div class="abf7yh6">
+        <button class="o1j29zlh"><span class="o46rte9"><span class="oyl74zj">the dog</span></span></button>
+        <button class="o1j29zlh"><span class="o46rte9"><span class="oyl74zj">the beach</span></span></button>
+        <button class="o1j29zlh"><span class="o46rte9"><span class="oyl74zj">pretty</span></span></button>
+      </div>
+    </main></body></html>`;
+  const { w, api } = await boot(html, "https://quizlet.com/blocks/1848820");
+  check("blocks mode detected", api.state().mode === "blocks", api.state().mode);
+  const scan = api.scan();
+  check("blocks scan is choice kind", scan.kind === "choice", scan.kind);
+  check("blocks prompt resolved", scan.promptText === "la playa", scan.promptText);
+  check("blocks answer is the definition", scan.answer === "the beach", scan.answer);
+  check("blocks picks the matching option", scan.optionText === "the beach", scan.optionText);
+  const buttons = [...w.document.querySelectorAll("button.o1j29zlh")];
+  const clicks = [0, 0, 0];
+  buttons.forEach((b, i) => b.addEventListener("click", () => { clicks[i]++; }));
+  api.act();
+  check("blocks clicked only the right option", clicks[1] === 1 && clicks[0] + clicks[2] === 0, clicks.join(","));
+  w.close();
+}
+
+/* 16. Charms route: answered question reveals Next, auto advance clicks it */
+{
+  const html = `<!DOCTYPE html><html><head><title>Basic Spanish Words | Quizlet</title></head><body>
+    ${nextData(SET_TERMS, "Basic Spanish Words", 1848820)}
+    <main>
+      <div data-testid="prompt-container"><div data-testid="prompt-content"><div data-testid="prompt-text">el perro</div></div></div>
+      <div class="abf7yh6">
+        <button class="o1j29zlh" disabled><span class="o46rte9"><span class="oyl74zj">the dog</span></span></button>
+        <button class="o1j29zlh" disabled><span class="o46rte9"><span class="oyl74zj">the beach</span></span></button>
+      </div>
+      <button id="nextq"><span>Next</span></button>
+    </main></body></html>`;
+  const { w, api } = await boot(html, "https://quizlet.com/charms/1848820");
+  check("charms mode detected", api.state().mode === "charms", api.state().mode);
+  const scan = api.scan();
+  check("charms answered scan is none", scan.kind === "none", scan.kind);
+  check("charms finds the Next button", scan.advance === "Next", scan.advance);
+  check("charms still resolves the answer", scan.answer === "the dog", scan.answer);
+  let nexts = 0;
+  w.document.getElementById("nextq").addEventListener("click", () => { nexts++; });
+  api.act();
+  check("charms act clicked Next", nexts === 1, String(nexts));
+  w.close();
+}
+
+/* 17. alternate game routes: /<setId>/blast and /<setId>/charms */
+{
+  const html = `<!DOCTYPE html><html><head><title>Quizlet</title></head><body>
+    <main><div data-testid="prompt-text">bonita</div></main></body></html>`;
+  const a = await boot(html, "https://quizlet.com/1848820/blast");
+  check("set-scoped blast route detected", a.api.state().mode === "blast", a.api.state().mode);
+  a.w.close();
+  const b = await boot(html, "https://quizlet.com/1848820/charms");
+  check("set-scoped charms route detected", b.api.state().mode === "charms", b.api.state().mode);
+  b.w.close();
 }
 
 console.log(failures ? `\n${failures} failure(s)` : "\nall Quizlet checks passed");

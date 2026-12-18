@@ -319,28 +319,72 @@ async function injectScore() {
   }
 }
 
+/* Try-again / next-round button shown when an ANTON game round ends. */
+function findRetryButton() {
+  var game = state.game;
+  if (!game) return null;
+  var options = buttonTextCandidates(state.slide);
+  var re = /(try again|retry|restart|play again|reintentar|nochmal|weiter|next|continue)/i;
+  for (var i = 0; i < options.length; i++) {
+    if (re.test(options[i].text)) return options[i];
+  }
+  return null;
+}
+
 function autoRetryGame() {
   if (!state.settings.autoRetry) return false;
-  var game = state.game;
-  if (!game) return false;
-  var options = buttonTextCandidates(state.slide);
-  var re = /(try again|retry|restart|play again|reintentar)/i;
-  for (var i = 0; i < options.length; i++) {
-    if (re.test(options[i].text)) {
-      clickElement(options[i].el);
-      dlog("retry", options[i].text);
-      return true;
-    }
+  var hit = findRetryButton();
+  if (!hit) return false;
+  clickElement(hit.el);
+  dlog("retry", hit.text);
+  return true;
+}
+
+var lastRetryAt = 0;
+var retrySeenAt = 0;
+function maybeAutoRetry() {
+  var now = Date.now();
+  var hit = (state.settings.autoRetry || state.settings.autoInjectScore) ? findRetryButton() : null;
+  if (!hit) {
+    retrySeenAt = 0;
+    return false;
+  }
+  if (!retrySeenAt) retrySeenAt = now;
+  /* Hold the round end for completionDelay before the retry click fires. */
+  if (now - retrySeenAt < completionDelayMs()) return false;
+  if (state.settings.autoRetry) {
+    if (now - lastRetryAt < 1500) return false;
+    if (autoRetryGame()) lastRetryAt = now;
+    retrySeenAt = now;
+    return true;
   }
   return false;
 }
 
-var lastRetryAt = 0;
-function maybeAutoRetry() {
-  if (!state.settings.autoRetry) return;
-  var now = Date.now();
-  if (now - lastRetryAt < 7000) return;
-  if (autoRetryGame()) lastRetryAt = now;
+/* ---------- auto score inject on round end ---------- */
+
+var autoInjectRoundKey = "";
+var autoInjectAt = 0;
+function maybeAutoInjectScore() {
+  if (!state.settings.autoInjectScore) {
+    autoInjectRoundKey = "";
+    autoInjectAt = 0;
+    return false;
+  }
+  var hit = findRetryButton();
+  if (!hit) {
+    autoInjectRoundKey = "";
+    autoInjectAt = 0;
+    return false;
+  }
+  var key = (state.game && state.game.title ? state.game.title : "") + "|" + rawText(hit.text);
+  if (autoInjectRoundKey === key && autoInjectAt) return false;
+  if (!autoInjectAt) autoInjectAt = Date.now();
+  if (Date.now() - autoInjectAt < completionDelayMs()) return false;
+  autoInjectRoundKey = key;
+  autoInjectAt = 0;
+  injectScore();
+  return true;
 }
 
 /* ---------- loot lab ---------- */

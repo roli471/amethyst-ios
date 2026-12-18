@@ -522,6 +522,8 @@ function pilotReset(slide, lp) {
   p.stuckAt = Date.now();
   p.nudges = 0;
   p.lastCheckedAt = 0;
+  p.finalHoldKey = "";
+  p.finishingToast = 0;
   state.info = p.plan;
   state.plan = p.plan;
   state.stats.pilotRuns++;
@@ -612,6 +614,37 @@ function planApplied(plan, slide) {
   return typedStateOk(plan, slide);
 }
 
+/* ---------- completion delay ---------- */
+
+/* True only when the level player exposes a slide list and we are on its
+   last slide. Unknown slide counts never hold, so nothing can stall. */
+function onFinalSlide(lp, slide) {
+  try {
+    var slides = scriptValue(lp, "slides");
+    if (!Array.isArray(slides) || slides.length < 2) return false;
+    var idx = Number(scriptValue(lp, "currentSlideIndex"));
+    if (!isFinite(idx)) return false;
+    return idx >= slides.length - 1;
+  } catch (e) {
+    return false;
+  }
+}
+
+/* Hold the last check/continue once for completionDelay so the finish is not
+   instant. Returns true while the hold is armed or counting down. */
+function pilotFinalHold(lp, slide, now) {
+  if (!onFinalSlide(lp, slide)) return false;
+  var p = state.pilot;
+  if (p.finalHoldKey === p.key) return false;
+  p.finalHoldKey = p.key;
+  p.phase = "finishing";
+  p.nextAt = now + completionDelayMs();
+  if (state.settings.completionCountdown) {
+    toast("final slide · finishing in " + clampCompletionDelay(state.settings.completionDelay) + "s");
+  }
+  return true;
+}
+
 async function pilotAct(lp, slide) {
   var s = state.settings;
   var p = state.pilot;
@@ -629,6 +662,7 @@ async function pilotAct(lp, slide) {
   }
 
   if (plan.content) {
+    if (doAdvance && pilotFinalHold(lp, slide, now)) return;
     if (doAdvance) {
       var moved = clickContinue(slide) || clickCheck(slide);
       p.checked = false;
@@ -687,6 +721,7 @@ async function pilotAct(lp, slide) {
   }
 
   if (!p.checked) {
+    if (pilotFinalHold(lp, slide, now)) return;
     var checked = clickCheck(slide);
     if (!checked) {
       /* no check control: content slide or already graded, move on */
@@ -785,6 +820,7 @@ async function pilotTick() {
     p.active = true;
     if (p.phase !== "done") {
       p.phase = "done";
+      p.finishedAt = Date.now();
       state.stats.wins++;
       state.stats.lessonWins = (state.stats.lessonWins || 0) + 1;
       saveStats();
@@ -796,13 +832,16 @@ async function pilotTick() {
         speak("lesson done", { whisper: true, silent: true, volume: 0.3 });
       }
     }
+    if (!p.finishedAt) p.finishedAt = Date.now();
     if ((state.settings.pilotMarathon || state.settings.autoNextLesson) &&
+        Date.now() - p.finishedAt >= completionDelayMs() &&
         Date.now() - (p.lastNudge || 0) > 1400) {
       p.lastNudge = Date.now();
       clickNavNext();
     }
     return;
   }
+  p.finishedAt = 0;
   var slide = scriptValue(lp, "currentSlide");
   if (!slide) {
     p.active = false;
@@ -1090,13 +1129,36 @@ function repairFinishEvent(ev) {
   }, 900);
 }
 
-function winLessonNow() {
+function winLessonNow(force) {
+  var immediate = force === true;
   var lp = currentPlayer();
   if (!lp) {
     var ev = finishPageEvent();
     if (ev) { repairFinishEvent(ev); return; }
     toast("open a lesson first");
     return;
+  }
+  if (!scriptValue(lp, "isFinished")) {
+    /* Second press inside the hold skips the wait; a fresh press arms it. */
+    if (state.winPending) {
+      clearTimeout(state.winPending.timer);
+      state.winPending = null;
+      immediate = true;
+    } else if (!immediate) {
+      var wait = completionDelayMs();
+      toast("finishing in " + Math.round(wait / 1000) + "s · tap again to skip");
+      state.winPending = {
+        at: Date.now() + wait,
+        timer: setTimeout(function () {
+          state.winPending = null;
+          winLessonNow(true);
+        }, wait)
+      };
+      return;
+    }
+  } else if (state.winPending) {
+    clearTimeout(state.winPending.timer);
+    state.winPending = null;
   }
   var info = fillBarAllGreen(lp);
 
@@ -1246,12 +1308,20 @@ function slowStep() {
   var lp = slow.lp || currentPlayer();
   if (!lp) { endSlow(null); return; }
   if (scriptValue(lp, "isFinished")) {
+    if (!slow.finishedAt) {
+      slow.finishedAt = Date.now();
+      if (state.settings.completionCountdown) {
+        toast("lesson done · finishing in " + clampCompletionDelay(state.settings.completionDelay) + "s");
+      }
+    }
+    if (Date.now() - slow.finishedAt < completionDelayMs()) { paintSlow(); return; }
     state.stats.wins++;
     state.stats.slowWins++;
     saveStats();
     endSlow("lesson finished");
     return;
   }
+  slow.finishedAt = 0;
   slow.dwell++;
   var seconds = Math.max(1, Number(state.settings.slowSeconds) || 1);
   if (slow.dwell < seconds) { paintSlow(); return; }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Amethyst Quizlet
 // @namespace    llc.olltaterfx.amethyst.quizlet
-// @version      0.1.0
+// @version      0.2.0
 // @description  On-device answer key, auto-answer and match solver for quizlet.com
 // @match        https://quizlet.com/*
 // @match        https://*.quizlet.com/*
@@ -31,8 +31,8 @@
  * Source is split under src/ and stitched by tools/build.mjs.
  */
 
-var VERSION = "0.1.0";
-var BUILD_TAG = "amethyst-quizlet.0.1.0";
+var VERSION = "0.2.0";
+var BUILD_TAG = "amethyst-quizlet.0.2.0";
 
 if (window.__amethystQuizletLoaded) {
   if (document.getElementById("amethyst-quizlet-host")) return;
@@ -303,6 +303,9 @@ function modeFromLocation() {
   if (/\/spell(\/|$)/i.test(path)) return "spell";
   if (/\/flash-?cards(\/|$)/i.test(path)) return "flashcards";
   if (/\/gravity(\/|$)/i.test(path)) return "gravity";
+  if (/\/blast(\/|$)/i.test(path) || /\/\d{3,}\/blast(\/|$)/i.test(path)) return "blast";
+  if (/\/blocks(\/|$)/i.test(path) || /\/\d{3,}\/blocks(\/|$)/i.test(path)) return "blocks";
+  if (/\/charms(\/|$)/i.test(path) || /\/\d{3,}\/charms(\/|$)/i.test(path)) return "charms";
   if (/^\/(?:[a-z]{2}\/)?\d{3,}(?:\/|$)/i.test(path)) return "set";
   return "page";
 }
@@ -1667,6 +1670,167 @@ function findAdvanceButton(visCache) {
   return null;
 }
 
+/* ----- Quizlet study games: Blast / Blocks / Charms ----- */
+
+var GAME_MODES = { blast: 1, blocks: 1, charms: 1 };
+var GAME_OPTION_SEL = "button.o1j29zlh";
+var GAME_INPUT_SEL = "input.iyv7i48, input.p27r46w";
+var GAME_PROMPT_SEL = '[data-testid="prompt-text"], [data-testid="smallPrompt"], [data-testid="prompt-content"]';
+var GAME_SECONDARY_SEL = '[data-testid="prompt-container"], [data-testid="prompt-wrapper"], .pppggju';
+
+function gamePromptText(visCache) {
+  var best = "";
+  var nodes;
+  try {
+    nodes = document.querySelectorAll(GAME_PROMPT_SEL);
+  } catch (e) {
+    return "";
+  }
+  for (var i = 0; i < nodes.length && i < 16; i++) {
+    var el = nodes[i];
+    if (!nodeVisible(el, visCache)) continue;
+    var txt = cleanSpaces(visibleText(el, true));
+    if (!txt || txt.length > 400) continue;
+    if (txt.length > best.length) best = txt;
+  }
+  if (best) return best;
+  try {
+    nodes = document.querySelectorAll(GAME_SECONDARY_SEL);
+  } catch (e2) {
+    return "";
+  }
+  for (var j = 0; j < nodes.length && j < 8; j++) {
+    var box = nodes[j];
+    if (!nodeVisible(box, visCache)) continue;
+    var t = cleanSpaces(visibleText(box, true));
+    if (t && t.length > best.length && t.length <= 400) best = t;
+  }
+  return best;
+}
+
+function gameOptionButtons(visCache) {
+  var out = [];
+  var nodes;
+  try {
+    nodes = document.querySelectorAll(GAME_OPTION_SEL);
+  } catch (e) {
+    return out;
+  }
+  for (var i = 0; i < nodes.length && out.length < 12; i++) {
+    var el = nodes[i];
+    if (!nodeVisible(el, visCache)) continue;
+    if (el.disabled || el.getAttribute("aria-disabled") === "true") continue;
+    var txt = cleanSpaces(visibleText(el, false));
+    if (!txt || txt.length > 320) continue;
+    var n = norm(txt);
+    if (!n) continue;
+    out.push({ el: el, text: txt, norm: n });
+  }
+  return out;
+}
+
+function gameInputField(visCache) {
+  var nodes;
+  try {
+    nodes = document.querySelectorAll(GAME_INPUT_SEL);
+  } catch (e) {
+    nodes = [];
+  }
+  for (var i = 0; i < nodes.length && i < 8; i++) {
+    var el = nodes[i];
+    if (!nodeVisible(el, visCache)) continue;
+    if (el.disabled || el.readOnly || el.getAttribute("aria-disabled") === "true") continue;
+    return el;
+  }
+  var loose = visibleInputsIn(document, visCache);
+  return loose.length === 1 ? loose[0] : null;
+}
+
+var GAME_MODE_DONE_NOTE = "answer resolved · waiting for next";
+
+function gameAllOptionButtons(visCache) {
+  var count = 0;
+  var nodes;
+  try {
+    nodes = document.querySelectorAll(GAME_OPTION_SEL);
+  } catch (e) {
+    return 0;
+  }
+  for (var i = 0; i < nodes.length && i < 24; i++) {
+    if (nodeVisible(nodes[i], visCache)) count++;
+  }
+  return count;
+}
+
+function gameScan(scan, visCache) {
+  var promptText = gamePromptText(visCache);
+  var options = gameOptionButtons(visCache);
+  var optionCount = gameAllOptionButtons(visCache);
+  var input = gameInputField(visCache);
+  var cands = promptText ? candidatesForText(promptText) : [];
+  var best = cands[0] || null;
+  var answer = best ? cleanSpaces(best.answer) : "";
+  var adv = findAdvanceButton(visCache);
+
+  scan.options = options.map(function (o) { return o.text; });
+  scan.promptText = promptText;
+  scan.answer = answer;
+  scan.note = "";
+
+  if (best) {
+    scan.prompt = {
+      el: null,
+      text: promptText,
+      norm: norm(promptText),
+      term: { id: best.term.id, word: best.term.word, def: best.term.def },
+      side: best.side,
+      answer: answer,
+      key: "game|" + scan.mode + "|" + norm(promptText)
+    };
+  }
+
+  var pickedMatch = answer && options.length ? pickOption(options, answer) : null;
+  var picked = pickedMatch ? pickedMatch.option : null;
+
+  if (picked) {
+    scan.kind = "choice";
+    scan.option = picked.el;
+    scan.optionText = picked.text;
+    scan.note = scan.mode + " · click “" + picked.text + "”";
+  } else if (answer && input && !options.length) {
+    scan.kind = "type";
+    scan.input = input;
+    scan.note = scan.mode + " · type “" + answer + "” + Enter";
+  } else if (optionCount > 0 && !options.length && adv) {
+    /* every option is disabled (correct / incorrect / revealed): the question is answered */
+    scan.kind = "none";
+    scan.note = GAME_MODE_DONE_NOTE;
+  } else if (promptText && best) {
+    /* Blast classic meteors live in canvas, so there is no DOM option to click */
+    scan.kind = "prompt";
+    scan.note = options.length
+      ? scan.mode + " · answer in set, no matching option on screen"
+      : scan.mode + " · answer ready — click the meteor or type it";
+  } else if (promptText && !best) {
+    scan.kind = "prompt";
+    scan.note = options.length
+      ? scan.mode + " · prompt not found in this set"
+      : scan.mode + " · " + state.index.count + " terms loaded, prompt not matched";
+  } else {
+    scan.kind = "none";
+    scan.note = input ? scan.mode + " · input ready" : scan.mode + " · waiting for a question";
+  }
+
+  if (adv) {
+    scan.advance = adv;
+    if (scan.kind === "none" && scan.note !== GAME_MODE_DONE_NOTE) {
+      scan.note = scan.mode + " · " + (adv.label || "next");
+    }
+  }
+  scan.sig = scanSig(scan);
+  return scan;
+}
+
 /* ----- the scan ----- */
 
 function blankScan(mode) {
@@ -1733,6 +1897,13 @@ function computeScan() {
 
   if (mode === "match") {
     matchGameScan(scan);
+    scan.at = Date.now();
+    scan.scanMs = scan.at - t0;
+    return scan;
+  }
+
+  if (GAME_MODES[mode]) {
+    gameScan(scan, visCache);
     scan.at = Date.now();
     scan.scanMs = scan.at - t0;
     return scan;
@@ -3138,7 +3309,8 @@ function ensureUi() {
 function modeLabel(mode) {
   var m = {
     learn: "Learn", test: "Test", write: "Write", match: "Match", flashcards: "Flashcards",
-    spell: "Spell", live: "Live", set: "Set", page: "Page", gravity: "Gravity"
+    spell: "Spell", live: "Live", set: "Set", page: "Page", gravity: "Gravity",
+    blast: "Blast", blocks: "Blocks", charms: "Charms"
   };
   return m[mode] || "Page";
 }

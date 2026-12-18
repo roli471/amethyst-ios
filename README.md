@@ -9,7 +9,7 @@ Everything is local: **no proxy, no certificate, no server, no modified ANTON
 build.** The optional ghost link is the only network feature and it is off by
 default.
 
-**Version:** 3.3.7 · **Codename:** amethyst · **Injector:** ~268 KB (+ Kahoot 0.6.0 · Quizlet 0.1.0)
+**Version:** 3.4.0 · **Codename:** amethyst · **Injector:** ~268 KB (+ Kahoot 0.6.0 · Quizlet 0.2.0)
 
 **Web:** https://ropro15.github.io/anton-cheat/ · **IPA:** [latest release](https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa)
 
@@ -57,6 +57,32 @@ auto-advance, auto-solve match and highlighting.
 - Downloads: `amethyst-quizlet.user.js`, `amethyst-quizlet-userscripts.zip`,
   `amethyst-quizlet-extension.zip`, `quizlet-bookmarklet.txt`,
   `quizlet-probe.js`.
+
+## What's new in v3.4.0
+
+- **English everywhere:** the iOS wrapper injects a document-start script that pins
+  `navigator.language` / `navigator.languages` to `en-US`, writes
+  `localStorage.deviceGuiLanguage = "en_us"`, sets `<html lang="en">` and adds
+  `Accept-Language: en-US,en;q=0.9` to `fetch` and XHR. The wrapper also sends
+  that header on page loads and opens new-window requests, and the bundle is
+  built with `CFBundleDevelopmentRegion: en`.
+- **Settings / navigation fixed:** `NSURLErrorCancelled` (-999) and WebKit's
+  `frameLoadInterruptedByPolicyChange` (102) are normal SPA/redirect
+  cancellations. They no longer pop the "Could not load the page" alert.
+- **Quizlet games (injector 0.2.0):** Blast, Blocks (Bausteine) and Charms
+  (Juwelen) are answered on `/blast/<setId>`, `/blocks/<setId>`,
+  `/charms/<setId>` and the `/<setId>/blast` style routes. Prompts come from
+  `data-testid="prompt-text"` / `"smallPrompt"`, choices from
+  `button.o1j29zlh`, typed answers from `input.iyv7i48` + Enter; answered
+  questions auto-click Next. The panel shows the game mode, Answer now and the
+  auto loop work on game pages.
+- **Completion delay (1–30 s):** a new Lesson/Tools field that holds the final
+  slide's check/continue in live and normal modes, Win 3★ (press again to
+  skip the hold), the slow-complete finish, the Marathon next-lesson hop and
+  game retry / auto-inject after a round ends. Countdown toast is optional.
+- **Auto inject score:** games can wait out the completion delay and submit
+  the score over the real one when the round ends.
+- **Versions:** injector 3.4.0, iOS 3.4.0 (build 22), Quizlet 0.2.0.
 
 ## What's new in v3.3.7
 
