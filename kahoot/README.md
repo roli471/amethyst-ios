@@ -30,12 +30,12 @@ Outputs:
 | `dist/kahoot-bookmarklet.txt` | bookmarklet |
 | `dist/kahoot-probe.js` | Shortcuts probe |
 | `web/dist/*` | the same downloads served by the site |
-| `../ios/AntonCheat/AmethystKahoot.js` | copy bundled into the IPA |
+| `../ios/Amethyst/AmethystKahoot.js` | copy bundled into the IPA |
 
 ## Install
 
-- **iPhone / iPad app:** `Kahoot-ios.ipa` (Kahoot only) or
-  `AntonCheat-ios.ipa` (ANTON + Kahoot) from the latest release, installed with
+- **iPhone / iPad app:** `Kahoot.ipa` (Kahoot only) or
+  `Amethyst.ipa` (ANTON + Kahoot) from the latest release, installed with
   AltStore, Sideloadly or TrollStore. The wrapper opens kahoot.it directly and
   injects the same bundle before the app's scripts.
 - **iPhone / iPad:** install the free **Userscripts** app, point it at

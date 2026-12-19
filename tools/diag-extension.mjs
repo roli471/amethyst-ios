@@ -45,13 +45,13 @@ await page.goto("https://anton.app/", { waitUntil: "load", timeout: 60000 });
 await page.waitForTimeout(2500);
 
 const report = await page.evaluate(() => {
-  const host = document.getElementById("anton-cheat-host");
+  const host = document.getElementById("amethyst-host");
   const root = host && host.shadowRoot && host.shadowRoot.querySelector(".amethyst-root");
   const orb = root && root.querySelector(".orb");
   const shell = root && root.querySelector(".shell");
   const style = (el) => el ? { display: getComputedStyle(el).display, opacity: getComputedStyle(el).opacity, rect: el.getBoundingClientRect().toJSON() } : null;
   return {
-    flag: !!window.__antonCheatLoaded,
+    flag: !!window.__amethystLoaded,
     api: !!window.__amethyst,
     host: !!host,
     root: !!root,
@@ -63,7 +63,7 @@ const report = await page.evaluate(() => {
 await page.evaluate(() => window.__amethyst && window.__amethyst.open());
 await page.waitForTimeout(500);
 const opened = await page.evaluate(() => {
-  const shell = document.getElementById("anton-cheat-host").shadowRoot.querySelector(".shell");
+  const shell = document.getElementById("amethyst-host").shadowRoot.querySelector(".shell");
   return { display: getComputedStyle(shell).display, opacity: getComputedStyle(shell).opacity, rect: shell.getBoundingClientRect().toJSON() };
 });
 

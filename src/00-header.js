@@ -8,27 +8,27 @@
  * Source is split under src/ and stitched into one file by tools/build.mjs.
  */
 
-var VERSION = "3.2.5";
-var BUILD_TAG = "amethyst.3.2.5";
+var VERSION = "3.2.6";
+var BUILD_TAG = "amethyst.3.2.6";
 
-if (window.__antonCheatLoaded) {
+if (window.__amethystLoaded) {
   /* a previous run may have set the flag without mounting (Safari shortcuts
      evaluate in a page that later reloaded). Rebuild only when the host is gone. */
-  if (document.getElementById("anton-cheat-host")) return;
+  if (document.getElementById("amethyst-host")) return;
 }
-window.__antonCheatLoaded = true;
-window.__antonCheatVersion = VERSION;
-var HOST_ID = "anton-cheat-host";
-var CFG_KEY = "anton-cheat-cfg-v3";
-var STATS_KEY = "anton-cheat-stats-v1";
-var HIST_KEY = "anton-cheat-history-v1";
-var GAMELOG_KEY = "anton-cheat-gamelog-v1";
-var POS_KEY = "anton-cheat-pos-v1";
-var MIN_KEY = "anton-cheat-min-v1";
-var OPEN_KEY = "anton-cheat-open-v3";
-var SEEN_KEY = "anton-cheat-seen-v3";
-var TAB_KEY = "anton-cheat-tab-v2";
-var GHOST_ROOM_KEY = "anton-cheat-ghost-room";
+window.__amethystLoaded = true;
+window.__amethystVersion = VERSION;
+var HOST_ID = "amethyst-host";
+var CFG_KEY = "amethyst-cfg-v3";
+var STATS_KEY = "amethyst-stats-v1";
+var HIST_KEY = "amethyst-history-v1";
+var GAMELOG_KEY = "amethyst-gamelog-v1";
+var POS_KEY = "amethyst-pos-v1";
+var MIN_KEY = "amethyst-min-v1";
+var OPEN_KEY = "amethyst-open-v3";
+var SEEN_KEY = "amethyst-seen-v3";
+var TAB_KEY = "amethyst-tab-v2";
+var GHOST_ROOM_KEY = "amethyst-ghost-room";
 
 var host, root, els = {};
 
@@ -206,7 +206,7 @@ var DEFAULTS = {
   ghostLink: false,
   ghostRoom: "",
   ghostBroker: "wss://broker.emqx.io:8084/mqtt",
-  remoteUrl: "https://ropro15.github.io/anton-cheat/remote.html",
+  remoteUrl: "https://roli471.github.io/amethyst-ios/remote.html",
 
   /* native */
   haptics: true,

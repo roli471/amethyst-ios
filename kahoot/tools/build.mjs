@@ -205,10 +205,10 @@ for (const name of [
   emit("web/dist/" + name, readFileSync(target));
 }
 
-/* the iOS wrapper bundles the same injector next to AntonCheat.js */
-const iosDir = resolve(root, "..", "ios", "AntonCheat");
+/* the iOS wrapper bundles the same injector next to Anton.js */
+const iosDir = resolve(root, "..", "ios", "Amethyst");
 if (existsSync(iosDir)) {
-  emit("../ios/AntonCheat/AmethystKahoot.js", bundle);
+  emit("../ios/Amethyst/AmethystKahoot.js", bundle);
 }
 
 for (const [name, size] of writes) {

@@ -44,7 +44,7 @@ function bootSync() {
 }
 
 function init() {
-  if (!window.__antonCheatLoaded) return;
+  if (!window.__amethystLoaded) return;
   loadSettings();
   loadStats();
   loadHistory();
@@ -145,10 +145,10 @@ function bootError(err) {
   var msg = err && err.message ? err.message : String(err);
   dlog("boot error", msg);
   try {
-    var box = document.getElementById("anton-cheat-boot-error");
+    var box = document.getElementById("amethyst-boot-error");
     if (!box) {
       box = document.createElement("div");
-      box.id = "anton-cheat-boot-error";
+      box.id = "amethyst-boot-error";
       box.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;" +
         "background:#2a0d16;color:#ffd166;border:1px solid #ffd166;border-radius:10px;" +
         "padding:10px 12px;font:600 12px/1.45 -apple-system,system-ui,sans-serif;word-break:break-word";

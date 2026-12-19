@@ -1,7 +1,7 @@
 import UIKit
 import WebKit
 
-/// A thin, long-lived WKWebView around anton.app. The cheat panel is injected
+/// A thin, long-lived WKWebView around anton.app. The Amethyst panel is injected
 /// before the app's own scripts so it can read the live level player objects.
 ///
 /// Stream proof: UIKit tells us when the screen is captured (`isCaptured`,
@@ -26,7 +26,7 @@ final class MainViewController: UIViewController {
     private var hideBarRequested = false
     private var statusBarHidden = false
 
-    /// The title is the hidden panel switch: five quick taps toggle the cheat
+    /// The title is the hidden panel switch: five quick taps toggle the Amethyst
     /// panel, a single tap still opens the small navigation sheet. The sheet is
     /// deferred briefly so a five-tap burst never presents it mid-sequence.
     private var titleTapTimes: [Date] = []
@@ -64,7 +64,7 @@ final class MainViewController: UIViewController {
     private static func injectors(in sites: [Site]) -> [(String, [String])] {
         sites.map { site in
             switch site {
-            case .anton: return ("AntonCheat", Site.anton.hosts)
+            case .anton: return ("Anton", Site.anton.hosts)
             case .kahoot: return ("AmethystKahoot", Site.kahoot.hosts)
             case .quizlet: return ("AmethystQuizlet", Site.quizlet.hosts)
             }

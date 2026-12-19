@@ -347,7 +347,7 @@ function ghostToggleLink(on) {
 function ghostCopyLink() {
   var room = ghostRoomName();
   if (!room) { toast("set a room first"); return; }
-  var base = state.settings.remoteUrl || "https://ropro15.github.io/anton-cheat/remote.html";
+  var base = state.settings.remoteUrl || "https://roli471.github.io/amethyst-ios/remote.html";
   var url = base + "?room=" + encodeURIComponent(room) +
     "&broker=" + encodeURIComponent(state.settings.ghostBroker || "");
   copyText(url);

@@ -201,7 +201,7 @@
   };
   if (room) document.getElementById("make-room").click();
 
-  fetch("dist/bookmarklet.txt")
+  fetch("dist/anton-bookmarklet.txt")
     .then((r) => r.ok ? r.text() : Promise.reject(new Error("missing")))
     .then((code) => {
       const a = document.getElementById("bookmarklet");

@@ -756,7 +756,7 @@ function installUnlockPatch() {
    engine persists user state through store2 → setItem, so rewriting values on
    the way in keeps coins inflated and cosmetics owned even after the app
    overwrites its own copy with server data. */
-var STORAGE_SKIP_RE = /anton-cheat|amethyst|__anton/i;
+var STORAGE_SKIP_RE = /amethyst|__anton/i;
 var STORAGE_INTEREST_RE = /coin|credit|gem|gold|money|currency|token|shard|balance|owned|unlock|lock|price|cost|cosmetic|skin|outfit|wardrobe|avatar|emote|badge|decor|taler|m(ü|ue)nze|dukaten/i;
 
 function installStorageGuard() {

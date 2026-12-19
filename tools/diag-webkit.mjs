@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { webkit } from "playwright";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const bundlePath = process.argv[2] || join(root, "ios", "AntonCheat", "AntonCheat.js");
+const bundlePath = process.argv[2] || join(root, "ios", "Amethyst", "Anton.js");
 const bundle = readFileSync(bundlePath, "utf8");
 
 const fixture = `<!doctype html>
@@ -59,7 +59,7 @@ await page.goto(url, { waitUntil: "load" });
 await page.waitForTimeout(1400);
 
 const report = await page.evaluate(() => {
-  const host = document.getElementById("anton-cheat-host");
+  const host = document.getElementById("amethyst-host");
   const root = host && host.shadowRoot && host.shadowRoot.querySelector(".amethyst-root");
   const orb = root && root.querySelector(".orb");
   const shell = root && root.querySelector(".shell");
@@ -72,8 +72,8 @@ const report = await page.evaluate(() => {
   return {
     bundle: (window.__amethyst && window.__amethyst.version) || null,
     cssHostRules: (css.match(/:host/g) || []).length,
-    cssIdRules: (css.match(/#anton-cheat-host/g) || []).length,
-    flag: !!window.__antonCheatLoaded,
+    cssIdRules: (css.match(/#amethyst-host/g) || []).length,
+    flag: !!window.__amethystLoaded,
     api: !!(window.__amethyst && window.__amethyst.ui),
     host: !!host,
     root: !!root,
@@ -89,7 +89,7 @@ const report = await page.evaluate(() => {
 await page.evaluate(() => window.__amethyst && window.__amethyst.open());
 await page.waitForTimeout(500);
 const afterOpen = await page.evaluate(() => {
-  const host = document.getElementById("anton-cheat-host");
+  const host = document.getElementById("amethyst-host");
   const root = host.shadowRoot.querySelector(".amethyst-root");
   const shell = root.querySelector(".shell");
   const cs = getComputedStyle(shell);

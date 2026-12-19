@@ -8,7 +8,7 @@ on:
       tag:
         description: "release tag, e.g. v3.3.7"
         required: true
-        default: "v3.4.1"
+        default: "v3.5.0"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -56,9 +56,9 @@ jobs:
       - name: archive
         working-directory: ios
         run: |
-          for SCHEME in AntonCheat Kahoot Quizlet; do
+          for SCHEME in Amethyst Anton Kahoot Quizlet; do
             xcodebuild \
-              -project AntonCheat.xcodeproj \
+              -project Amethyst.xcodeproj \
               -scheme "$SCHEME" \
               -configuration Release \
               -sdk iphoneos \
@@ -88,9 +88,10 @@ jobs:
             cp "$SCHEME.ipa" "$GITHUB_WORKSPACE/dist/$OUT"
             ls -lh "$GITHUB_WORKSPACE/dist/$OUT"
           }
-          package AntonCheat AntonCheat-ios.ipa
-          package Kahoot Kahoot-ios.ipa
-          package Quizlet Quizlet-ios.ipa
+          package Amethyst Amethyst.ipa
+          package Anton Anton.ipa
+          package Kahoot Kahoot.ipa
+          package Quizlet Quizlet.ipa
 
       - name: package web assets
         run: |
@@ -150,322 +151,29 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
-          **Amethyst v3.4.1** — English-first wrapper and Quizlet games + completion delay. The iOS wrapper forces English (navigator.language, deviceGuiLanguage, Accept-Language) and ignores cancelled navigation errors instead of showing "Could not load the page". Quizlet injector 0.3.0 answers Blast, Blocks (Bausteine) and Charms (Juwelen) and adds two 1–30 s completion-delay sliders: normal and live, with a countdown in auto mode. The ANTON injector is unchanged from 3.3.7.
+          **Amethyst v3.5.0** — rebrand and new home. The project now lives at https://github.com/roli471/amethyst-ios and https://roli471.github.io/amethyst-ios/. Every artifact drops the old label: the IPAs are `Amethyst.ipa` (ANTON + Kahoot + Quizlet), `Anton.ipa` (ANTON only), `Kahoot.ipa` (Kahoot only) and `Quizlet.ipa` (Quizlet only). Bookmarklets are `anton-bookmarklet.txt`, `kahoot-bookmarklet.txt` and `quizlet-bookmarklet.txt`.
 
-          ### What's new in 3.4.1
-          - **Fully English UI**: document-start script pins navigator.language/languages to en-US, writes deviceGuiLanguage=en_us, sets html lang=en and adds Accept-Language en-US to fetch/XHR; wrapper requests send the same header; CFBundleDevelopmentRegion is en.
-          - **No more -999 alert**: NSURLErrorCancelled and frameLoadInterruptedByPolicyChange (WebKit 102) are treated as normal SPA/redirect cancellation.
-          - **Quizlet 0.3.0 games**: /blast/<setId>, /blocks/<setId>, /charms/<setId> and /<setId>/blast routes; prompt/option/input selectors from the React/Phaser chunks; auto-advance on Next.
-          - **Quizlet completion delay (1–30 s)**: separate normal and live sliders in the Config tab; auto-answer and match auto-solve wait out the delay before acting; countdown shown in the auto line; Answer now stays instant.
-          - **ANTON injector**: reverted to the 3.3.7 build — no ANTON changes in this release.
-          - **Versions**: iOS 3.4.1 (build 23), Quizlet 0.3.0, ANTON injector 3.2.5.
+          ### What's new in 3.5.0
+          - **Four IPAs**: `Amethyst.ipa` opens all three sites (ANTON + Kahoot + Quizlet); `Anton.ipa`, `Kahoot.ipa` and `Quizlet.ipa` boot straight into a single site.
+          - **New bundle ids**: `llc.olltaterfx.amethyst`, `llc.olltaterfx.anton`, `llc.olltaterfx.kahoot`, `llc.olltaterfx.quizlet`.
+          - **English-first wrapper**: unchanged from 3.4.1 — navigator.language/languages pinned to en-US, deviceGuiLanguage=en_us, Accept-Language header, CFBundleDevelopmentRegion en, and cancelled navigation (-999 / WebKit 102) no longer pops an alert.
+          - **Quizlet 0.3.0**: Blast, Blocks (Bausteine) and Charms (Juwelen) support plus the two 1–30 s completion-delay sliders (normal and live).
+          - **ANTON injector 3.2.6**: same features as 3.2.5, renamed internals (`amethyst-host`, `amethyst-*` storage keys) and the new remote URL. Settings saved under the old keys start fresh once.
+          - **Kahoot and Quizlet bookmarklets** ship next to `anton-bookmarklet.txt`.
 
-          **Amethyst v3.4.0** — English-first wrapper, Quizlet games, completion delay. The iOS wrapper now forces English (navigator.language, deviceGuiLanguage, Accept-Language on requests and fetch/XHR), ignores cancelled navigation errors instead of showing "Could not load the page", and the Quizlet injector 0.2.0 answers Blast, Blocks (Bausteine) and Charms (Juwelen). A Completion delay (1–30 s) holds every lesson finish, next-lesson hop and game round end in both live and normal modes. Three IPAs ship: `AntonCheat-ios.ipa` (ANTON + Kahoot + Quizlet), `Kahoot-ios.ipa`, `Quizlet-ios.ipa`.
-
-          ### What's new in 3.4.0
-          - **Fully English UI**: document-start script pins navigator.language/languages to en-US, writes deviceGuiLanguage=en_us, sets html lang=en and adds Accept-Language en-US to fetch/XHR; wrapper loads send the same header, and CFBundleDevelopmentRegion is en.
-          - **No more -999 alert**: NSURLErrorCancelled and frameLoadInterruptedByPolicyChange (WebKit 102) are treated as normal SPA/redirect cancellation — progress resets, no "Could not load the page" sheet.
-          - **Quizlet Blast / Blocks / Charms (injector 0.2.0)**: routes /blast/<setId>, /blocks/<setId>, /charms/<setId> (and /<setId>/blast etc.) are recognised, prompts read from data-testid="prompt-text"/"smallPrompt", options from button.o1j29zlh and typed answers from input.iyv7i48 + Enter; answered questions wait for Next/advance. Auto-answer loop, Answer now and auto-advance all run on game pages.
-          - **Completion delay (1–30 s)**: new Lesson/Tools field; holds the final slide's check/continue, Win 3★ (tap again to skip), slow complete finish, Marathon next-lesson hop and game retry/auto score after the round ends. Optional countdown toast.
-          - **Auto inject score**: when a game round ends, wait the completion delay then submit the score over the real one.
-          - **Versions**: ANTON injector 3.4.0, Quizlet injector 0.2.0, iOS 3.4.0 (build 22).
-
-          **Amethyst v3.3.7** — Quizlet joins the kitchen: a new on-device injector for quizlet.com and quizlet.live reads a set from Next.js state, the terms list, live API traffic or the local cache, matches the prompt on screen against the set index and answers Learn, Test, Write, Spell and Flashcards — plus a pair-finding Match solver. It ships as `Quizlet-ios.ipa` (Quizlet only) and inside `AntonCheat-ios.ipa` (ANTON + Kahoot + Quizlet). The Quizlet injector is 0.1.0.
-
-          ### What's new in 3.3.7
-          - **Quizlet injector 0.1.0**: one host-guarded bundle for quizlet.com and quizlet.live — userscript, extension, bookmarklet, probe, and the `Quizlet` iOS target.
-          - **Set loading, four sources**: `__NEXT_DATA__` dehydrated Redux (`studiableItems[].cardSides`), set-page rows and flashcard faces in the DOM, `fetch`/XHR JSON responses captured at runtime (`cardSides` / `word` + `definition` records), and a size-capped `localStorage` set cache.
-          - **Prompt matching**: exact key lookup first, then boundary-checked mentions inside sentences (longest keys first) with punctuation/case/quote/diacritic normalisation. Nearest option gets scored: exact, stripped trailing punctuation, "A. "/"1) " prefixes, substring, or mention-in-answer (fuzzy ≥ 40 passes, ≥ 70 on dropdowns).
-          - **Modes answered**: Learn, Test, Write and Spell — multiple-choice tiles clicked through the page's own handler (prefixed option labels supported), typed answers set through the native value setter plus `input`/`change` and submitted via Check/Answer button or Enter, matching dropdowns resolved by row text with the real option value selected.
-          - **Flashcards**: card front resolved to the definition; `Flip / Next` flips front→back through the face element and advances via Next on the back.
-          - **Match solver**: finds visible tiles by term/definition, clicks a first tile, waits for its complement, clicks it, watches the board to confirm the pair cleared or marks the combo failed and retries a different one; auto-solve toggle for live boards, burst mode for `Answer now`.
-          - **Panel**: shadow-DOM draggable bubble + shell, Answer / Match / Terms / Config tabs, prompt + big answer + options, copy answer, rescan, auto-answer with interval slider, auto-click Next when no answer is present, prompt/target highlight ring, term filter and manual-term import (`word | definition` lines) in localStorage, recent activity log.
-          - **SPA-aware**: URL changes on the Next.js app clear stale set terms and reload, mode changes keep the deck, failed reads retry on a timer. Hosts are guarded so the bundled script only mounts on quizlet.com / quizlet.live.
-          - **Tests**: jsdom harness (set rows, Next data deck, flashcards, Learn choice, fuzzy options, typed input, auto loop, matching dropdowns, match pairing, cache fallback, network capture, manual import, SPA navigation, panel actions).
-
-          **Amethyst v3.3.6** — every Kahoot question type: jumble, slider, type answer, pin it and drop pin now resolve, render and publish their own payloads; non-scored blocks are recognised and left alone; decks auto-detect by title. The Kahoot injector is 0.6.0. Both IPAs: `AntonCheat-ios.ipa` (ANTON + Kahoot) and `Kahoot-ios.ipa` (Kahoot only).
-
-          ### What's new in 3.3.6
-          - Kahoot injector 0.6.0. **Typed answer engine**: one classifier
-            (`normType`, choice/order/number/text/pin/non-scored categories) drives the
-            live panel, the quiz parser, deck pooling and the answer publisher.
-          - **Jumble**: deck order and reveal `correctChoices` orderings are learned;
-            payload `{type:"jumble", choice:[orderedIndexes]}`; cards are reordered
-            with `ArrowUp` and submitted in the DOM fallback.
-          - **Slider**: `choiceRange` (`start`, `end`, `step`, `correct`, `unit`)
-            from the wire or deck; payload `{type:"slider", choice:number}`; DOM
-            fallback selects the `data-is-correct` marker and presses `slider-submit`.
-          - **Type answer / open ended**: every accepted variant in the deck is kept;
-            payload `{type:"open_ended", text}`; DOM fallback sets the React-tracked
-            textarea value and presses `text-answer-submit`.
-          - **Pin it**: `choiceShapes` (rect / ellipse / polygon) converted to a 0–100
-            target from the cropped image size; payload
-            `{type:"pin_it", pin:{x,y}, choice:[x,y]}`; a marker is drawn on the board;
-            DOM fallback pans the SVG viewBox and submits.
-          - **Drop pin, poll, survey, word cloud, brainstorm, scale, NPS, feedback,
-            slides**: never highlighted or auto-answered; the live panel shows the block
-            type and why there is no answer.
-          - **Deck auto-detect**: `quizTitle` from the podium or any frame drives a
-            title search when the question index misses; the deck is cached and shown in
-            the panel with title, UUID and status.
-          - **Quiz tab**: parses and renders every block type with a type badge and
-            typed answer (slider target with unit, accepted text, pin coordinates,
-            jumble arrow order, no-right-answer notes).
-          - **Tests**: 15-type deck parse, recorded jumble wire replay, typed socket
-            payloads for slider/open_ended/pin_it/drop_pin/poll, four DOM fallbacks,
-            title-based deck detection; Playwright Chromium + WebKit checks for slider
-            and poll.
-
-          **Amethyst v3.3.5** — live Kahoot highlight and auto-answer fixed: answer packets now go out on the player's own CometD socket, and answers survive the flag-less `START_QUESTION` frame. The Kahoot injector is 0.5.0. Both IPAs: `AntonCheat-ios.ipa` (ANTON + Kahoot) and `Kahoot-ios.ipa` (Kahoot only).
-
-          ### Fixes in 3.3.5
-          - Kahoot injector 0.5.0. **Live highlight kept**: a real live round
-            sends the answer flags on the lobby frame (`firstGameBlockData.choices`)
-            and repeats the choices **without** flags on `GET_READY` /
-            `START_QUESTION`. The flag-less repeat used to replace the flagged
-            list and wipe the highlight a heartbeat after it appeared. Repeat
-            frames for the same block now keep every known flag, and title-only
-            frames keep their derived answer instead of relabelling it.
-          - **Live auto-answer actually sends**: tapping a DOM tile was never
-            enough on production. The panel now publishes the player's own
-            `gameBlockAnswer` (server id 45) over `/service/controller` —
-            `{type, choice, questionIndex}`, single choice and multi-select —
-            on the page's WebSocket (or a CometD POST on long-poll networks). It
-            captures `clientId` from the handshake or the page's outgoing sends,
-            the game PIN from frames, `questionIndex` from `GET_READY` and
-            advances the Bayeux message id past incoming ids.
-          - **No more dropped or early answers**: nothing is sent during the
-            `GET_READY` preview or before the lobby frame; `START_QUESTION`
-            opens the gate; `TIME_UP` / `REVEAL` close it. One packet per
-            question on the socket path, no duplicate DOM click behind it.
-          - **Blind preview blobs ignored**: `nextGameBlockData` (image preloads,
-            no title) was being read as the current block and filed under the
-            previous question's title. Skipped.
-          - **Reveal learning**: `REVEAL_ANSWER`'s `correctChoices` now teaches
-            the local answer table (single and multi-select), so a replay of
-            the same deck highlights and answers from the learned table before
-            any deck lookup; jumble orderings and polls are never learned.
-          - Choices are matched by original `answer-<n>` index and then by text
-            against the page's real selectors (`answer-N`, `question-choice-text-N`,
-            image answers by alt text); SVG icons and duplicated labels no
-            longer poison the text compare. The public-deck search probes a
-            pool of candidate decks and keeps them for later questions.
-          - Regression tests replay the recorded real live wire (PIN 916240,
-            Oct 2026): lobby → `GET_READY` → `START_QUESTION` → reveal → podium
-            and a multi-select replay.
-
-          **Amethyst v3.3.4** — two IPAs now: `AntonCheat-ios.ipa` (ANTON + Kahoot) and `Kahoot-ios.ipa` (Kahoot only). The Kahoot injector is 0.4.0.
-
-          ### Fixes in 3.3.4
-          - Kahoot injector 0.4.0. The live key understands what a player
-            socket actually carries: usually the question **title and colours**,
-            not the choices and never the correct flag. Title-only and
-            choice-only frames are both kept, so a host that hides answers still
-            shows the question and a host that hides the question still lights
-            the tiles.
-          - Self-paced games (`kahoot.it/solo?quizId=<uuid>`) read the board and
-            their own public deck: the answer key is fetched same-origin, matched
-            by question text, and the visible tiles are resolved from it. Verified
-            on a real solo game — question shown, right tile rung, tap scored.
-            An index guess is only trusted when the deck's choices overlap the
-            tiles.
-          - The REST quiz file is no longer mistaken for a game frame. The
-            deck fetch (`/rest/kahoots/<uuid>`) was being parsed by the live
-            walker, which flashed the deck into the panel — including a
-            confidence poll with **every** choice flagged correct. Deck files
-            are now skipped, and surveys/polls are never highlighted or tapped.
-          - Choices accept strings, `{answer:{text}}`, and HTML; the question
-            title is HTML-decoded.
-          - **Separate Kahoot IPA**: `Kahoot-ios.ipa`, bundle
-            `llc.olltaterfx.kahootcheat`, display name `Kahoot`, opens kahoot.it
-            directly and carries only the Kahoot injector. The unified IPA keeps
-            both sites and the title-bar switch.
-          - The live tab prints the frame id, the question type and the choice
-            count it saw, so a host that hides questions is one glance away.
-
-          ### Fixes in 3.3.3
-          - Kahoot injector 0.3.0. The live key finally reads the real player
-            payload: the question object is double-encoded, carried inside
-            `data.content` as a JSON **string**. The previous build scanned the
-            Bayeux envelope and never opened that string, which is why the panel
-            stayed empty while frames were arriving.
-          - Tapping works on production. The player drops synthetic clicks —
-            every answer handler checks `e.isTrusted`, so `el.click()` selected
-            nothing. The tap now calls React's own `onClick` prop through
-            `__reactProps$*`, which is trusted code.
-          - Redux fallback. When the script lands after the socket already
-            exists (a bookmarklet fired mid-game), the live block is read
-            straight from `features.gameSession.gameBlockState.question`,
-            flags included. It also notices when you answered yourself and
-            keeps auto out of the way.
-          - Tile matching goes by the original `answer-N` index first, then by
-            text with the shape glyph stripped. HTML entities in titles are
-            decoded for display.
-          - A reduced repeat frame no longer overwrites the full choice list.
-            `GET_READY` carries every choice; a later `START_QUESTION` with only
-            the right one kept its index and text.
-          - Multi-select questions tap every right tile and press Submit.
-          - Highlight gets a ring plus a check mark through a shadow-DOM style
-            tag, redrawn every tick until the tile appears.
-          - iPad/iPhone userscript path: the IPA rebuild carries the same
-            0.3.0 injector.
-
-          ### Fixes in 3.3.2
-          - Kahoot injector 0.2.0. The live key now reads the current player
-            payload: the question rides in `title` and the choices are
-            `{answer, correct}` objects, not a flat `question` string.
-          - The correct tile is highlighted and auto-tapped reliably. Every frame
-            for a question is re-applied instead of only the first — `GET_READY`
-            arrives before the tiles exist and `START_QUESTION` repeats the data
-            once they do — and the highlight retries on a 200 ms tick until the
-            tile appears. Disabled tiles are skipped.
-          - Both CometD transports are hooked: the `WebSocket` and the
-            long-polling `fetch`/`XHR` fallback, so frames arrive on networks
-            that block the socket. Blob and ArrayBuffer frames decode too.
-          - Reveal frames (`correctChoices` indexes) resolve the answer, tiles
-            match by text with the shape glyph stripped (the player shuffles the
-            display order), and a correct answer seen once is kept locally so a
-            replay of the same deck resolves even if a later frame drops the
-            flag.
-          - Panel and bubble drag fixed: pointer move/up bind to the window so a
-            fast swipe no longer freezes mid-drag, `touch-action:none` on the
-            title bar, and the saved position is restored on reload.
-
-          ### New in 3.3.1
-          - Kahoot panel bubble moved to the left edge and made draggable. The
-            bottom-right corner is where Kahoot keeps next/continue, so the
-            bubble no longer parks on top of it; the spot is remembered.
-
-          ### New in 3.3.0
-          - Kahoot in the same IPA: the wrapper bundles both injectors, each
-            host-guarded, and remembers the last site. Single-tap the title bar
-            and pick **Open kahoot**; five quick taps still toggles the panel.
-          - Kahoot injector 0.1.0: wraps `WebSocket` at document start, reads the
-            question frames (they carry the choices and the correct flag),
-            matches the correct text against the rendered tiles and can tap it.
-            A Quiz tab reads the public `create.kahoot.it` REST API for any
-            UUID, share link or title.
-          - Kahoot site: https://ropro15.github.io/anton-cheat/kahoot/ — install
-            steps for Userscripts, Chrome/Edge, bookmarklet and Shortcuts, a
-            demo with a fake player and a quiz browser.
-          - Kahoot downloads: `amethyst-kahoot.user.js`,
-            `amethyst-kahoot-userscripts.zip`, `amethyst-kahoot-extension.zip`,
-            `kahoot-bookmarklet.txt`, `kahoot-probe.js`.
-
-          **Amethyst v3.2.5** — Shortcuts fixes: the injector reports ready, retries its own mount, and ships a probe. Plus the Apple tutorial, the no-extension browser version and the Safari extension.
-
-          ### Fixes in 3.2.5
-          - iPhone/iPad without an IPA: the Userscripts app route is now the
-            recommended install on the Apple guide — one free App Store app plus
-            `amethyst-userscripts.zip` (folder-ready .user.js). It injects at
-            document start and reloads on every anton.app page, no Share Sheet.
-          - Shortcuts "Run JavaScript on Webpage": the injector now calls
-            `completion("amethyst 3.2.5 ready")`, so "Show Result" prints a
-            result instead of staying silent. Boot errors paint a yellow bar
-            on the page with the message.
-          - Re-running the shortcut after the panel flag was set now re-mounts
-            the panel if the host is gone, instead of returning early.
-          - Pages evaluate before DOMContentLoaded now boot on a 900 ms
-            fallback, not only on the DOMContentLoaded event.
-          - New `shortcut-probe.js` (1 KB) in `dist/`: paste it first to prove
-            the shortcut reaches the tab and reports `app=object`.
-
-          ### New in 3.2.4
-          - Apple tutorial: apple.html — iPhone/iPad Shortcuts and bookmark
-            walkthrough with copy buttons and a troubleshooting table.
-          - Browser version, no extension: the Pages site has browser.html — a
-            draggable bookmarklet with the whole injector inline, a Safari
-            Shortcuts recipe for iPhone/iPad, an Android bookmark path and a
-            console paste. Nothing fetches; ANTON allows inline scripts.
-          - Safari extension: `amethyst-safari.zip` is the raw extension,
-            `AmethystSafari-mac.app.zip` is an unsigned macOS app and
-            `AmethystSafari-ios.ipa` is an unsigned iOS/iPadOS app. Enable it in
-            Safari > Settings > Extensions, allow it on anton.app.
-          - Page-world injection: Safari content scripts are isolated, so
-            boot.js appends the injector as an inline script at document start.
-            The panel gets window.app, window.log and the level player exactly
-            like the iOS wrapper. CSP on anton.app allows inline scripts.
-          - Toolbar popup: Panel, Win 3★, Coins, Solve, Reload app — relayed
-            into the page through a small bridge.
-
-          ### Fixes in 3.2.3
-          - Win 3★ works from the finish page too: when no level player is
-            active but a finishLevel event is on screen, Win rewrites it to
-            score 3, clears isSkipped and mistakes, logs it and reloads. The
-            star/crown counters read the last event per puid, so the fail turns
-            into a 3-star crown.
-
-          ### Fixes in 3.2.2
-          - Win 3★ is instant: fills the progress bar green in place and calls
-            the player's own `finish()`. ANTON scores `round(green * 3 / total, 1)`
-            from that bar, so the logged finishLevel event carries `score: 3`:
-            3 stars animate, the crown is awarded, totalStars and totalCrowns
-            both count it. No slide loop, no skipping, no answers tapped.
-          - Sitting on an already-failed finish page: Win rewrites that level's
-            last finishLevel event to score 3 (keeping level path, block and
-            duration) and reloads, replacing the fail with the crown.
-          - A leftover skipFakeResult from the skip popup is cleared first so
-            it can never pin the score below 3.
-
-          ### Fixes in 3.2.1
-          - Coins stick: storage writes are rewritten on the way in
-            (`Storage.prototype.setItem`), fetch/XHR string bodies are parsed and
-            patched (ANTON returns JSON strings, the old object-only patch
-            ignored them), coin keys nested under generic names and scalar keys
-            like `user.coins` are covered, and the persist tick runs on every
-            page instead of games only.
-          - Cosmetics unlock: the wardrobe walker runs on every storage key,
-            follows generic `profile`/`user` wrappers, flips owned/unlocked and
-            locked flags, zeroes prices, stamps purchase times and fills
-            owned-id arrays with catalog ids.
-          - Reload app button in Loot lab: values already loaded in memory stay
-            stale until the app reads storage again; one tap writes and reloads.
-          - The Finish button used to call `lp.finish()` and slow-complete used to
-            call `showGreen()` + `playNextSlide()`. Both end the lesson with no
-            green checks, which ANTON scores as a failed attempt: the level
-            completes, zero stars. Both shortcuts are removed.
-          - 3-star mode is on by default: answers are tapped, checked, and
-            verified against the progress bar. A red result presses Retry and
-            re-answers the slide instead of moving on. No solution, no force skip.
-          - The Win button now drives the real solver loop with 3-star rules
-            instead of calling the finish handle.
-          - Auto-advance alone still fills the answers first, so a check never
-            fires on an empty slide.
-          - Slow complete paces the real solver; the old fake-bar skip run only
-            runs when 3-star mode is manually turned off.
-
-          ### New in 3.2.0
-          - Readable panel: `:where()` reset, explicit `--fg`, brighter tokens,
-            hover / active / focus states.
-          - Persistent coins and unlock: parent JSON written back to localStorage
-            and sessionStorage, re-applied on a timer, wallet and inventory
-            traffic patched in flight.
-          - Solver rebuilt: executes the step plan, verifies green, retries stuck
-            steps, escalates when allowed.
-          - Highlighting on every task: tap, tapOrType, tapIndex, type, dot, drag,
-            continue, answer-word fallback, input ring.
-          - Drag and resize fixed on desktop and phone, size presets, corner
-            docks, double-tap grip reset.
-          - Collapsible shell, quick action bar, alt+shift+s/g/m/p hotkeys,
-            aurora and ember themes, solid mode, WebKit ghosting fixed.
+          ### Download
+          - iOS: `Amethyst.ipa`, `Anton.ipa`, `Kahoot.ipa`, `Quizlet.ipa` — all unsigned. Sideload with AltStore, Sideloadly or TrollStore.
+          - Userscripts: `amethyst.user.js`, `amethyst-kahoot.user.js`, `amethyst-quizlet.user.js` (folder zips: `amethyst-userscripts.zip`, `amethyst-kahoot-userscripts.zip`, `amethyst-quizlet-userscripts.zip`).
+          - Bookmarklets: `anton-bookmarklet.txt`, `kahoot-bookmarklet.txt`, `quizlet-bookmarklet.txt`.
+          - Extensions: `amethyst-extension.zip`, `amethyst-kahoot-extension.zip`, `amethyst-quizlet-extension.zip`; Safari: `AmethystSafari-mac.app.zip`, `AmethystSafari-ios.ipa`, `amethyst-safari.zip`.
 
           ### Web
-          - Browser site: https://ropro15.github.io/anton-cheat/
-          - Kahoot site: https://ropro15.github.io/anton-cheat/kahoot/ — demo, quiz browser, install paths.
-          - Browser version (no extension): https://ropro15.github.io/anton-cheat/browser.html — bookmarklet, Shortcuts, console paste.
-          - Apple tutorial: https://ropro15.github.io/anton-cheat/apple.html — Shortcuts and bookmark walkthrough, plus the 1 KB probe.
-          - Chrome / Edge extension: download `amethyst-extension.zip`, unzip, load the folder unpacked.
-          - Safari: `AmethystSafari-mac.app.zip` (unsigned app) or `AmethystSafari-ios.ipa`; enable in Safari > Settings > Extensions. Raw bundle: `amethyst-safari.zip`.
-          - Userscript: `amethyst.user.js` (Userscripts, Stay, Tampermonkey, Violentmonkey). iOS folder zip: `amethyst-userscripts.zip`.
-          - Bookmarklet: `bookmarklet.txt` (desktop only).
-          - Remote: https://ropro15.github.io/anton-cheat/remote.html
-
-          ### iOS
-          - `AntonCheat-ios.ipa` is unsigned. Sideload with AltStore, Sideloadly or TrollStore.
-          - Single-tap the title bar for **Open anton / Open kahoot**, reload and home; five quick taps toggles the AMETHYST panel. The last site is remembered.
-          - Stream proof hides the panel and native chrome on UIKit capture (Classroom, QuickTime, AirPlay, ReplayKit) and covers the app-switcher snapshot.
-
-          If you only want the userscript, grab it below — no IPA needed.
+          - Main site: https://roli471.github.io/amethyst-ios/
+          - Kahoot site: https://roli471.github.io/amethyst-ios/kahoot/
+          - Quizlet site: https://roli471.github.io/amethyst-ios/quizlet/
+          - Browser version: https://roli471.github.io/amethyst-ios/browser.html
+          - Apple tutorial: https://roli471.github.io/amethyst-ios/apple.html
+          - Remote: https://roli471.github.io/amethyst-ios/remote.html
           EOF
 
       - name: publish
@@ -475,12 +183,13 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           gh release create "$TAG" \
-            dist/AntonCheat-ios.ipa \
-            dist/Kahoot-ios.ipa \
-            dist/Quizlet-ios.ipa \
+            dist/Amethyst.ipa \
+            dist/Anton.ipa \
+            dist/Kahoot.ipa \
+            dist/Quizlet.ipa \
             dist/amethyst.user.js \
             dist/amethyst-userscripts.zip \
-            dist/bookmarklet.txt \
+            dist/anton-bookmarklet.txt \
             dist/amethyst-extension.zip \
             dist/amethyst-safari.zip \
             dist/AmethystSafari-mac.app.zip \
@@ -500,12 +209,13 @@ jobs:
             --notes-file RELEASE_NOTES.md \
             --latest \
             || gh release upload "$TAG" \
-                 dist/AntonCheat-ios.ipa \
-                 dist/Kahoot-ios.ipa \
-                 dist/Quizlet-ios.ipa \
+                 dist/Amethyst.ipa \
+                 dist/Anton.ipa \
+                 dist/Kahoot.ipa \
+                 dist/Quizlet.ipa \
                  dist/amethyst.user.js \
                  dist/amethyst-userscripts.zip \
-                 dist/bookmarklet.txt \
+                 dist/anton-bookmarklet.txt \
                  dist/amethyst-extension.zip \
                  dist/amethyst-safari.zip \
                  dist/AmethystSafari-mac.app.zip \

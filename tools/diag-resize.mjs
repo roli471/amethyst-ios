@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { webkit } from "playwright";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const bundle = readFileSync(join(root, "ios", "AntonCheat", "AntonCheat.js"), "utf8");
+const bundle = readFileSync(join(root, "ios", "Amethyst", "Anton.js"), "utf8");
 
 const server = http.createServer((req, res) => {
   res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -26,8 +26,8 @@ await page.evaluate(() => window.__amethyst.open());
 await page.waitForTimeout(700);
 
 const before = await page.evaluate(() => {
-  const shell = document.getElementById("anton-cheat-host").shadowRoot.querySelector(".shell");
-  const grip = document.getElementById("anton-cheat-host").shadowRoot.querySelector(".resize-grip");
+  const shell = document.getElementById("amethyst-host").shadowRoot.querySelector(".shell");
+  const grip = document.getElementById("amethyst-host").shadowRoot.querySelector(".resize-grip");
   const r = shell.getBoundingClientRect();
   const g = grip.getBoundingClientRect();
   return { shell: r.toJSON(), grip: g.toJSON(), width: window.__amethyst.state.settings.width, height: window.__amethyst.state.settings.panelH };
@@ -36,7 +36,7 @@ const before = await page.evaluate(() => {
 // drag the grip up-left by 90px
 const g = before.grip;
 await page.evaluate(({ gx, gy }) => {
-  const grip = document.getElementById("anton-cheat-host").shadowRoot.querySelector(".resize-grip");
+  const grip = document.getElementById("amethyst-host").shadowRoot.querySelector(".resize-grip");
   const opts = { bubbles: true, cancelable: true, pointerId: 1, pointerType: "touch", isPrimary: true, clientX: gx, clientY: gy };
   grip.dispatchEvent(new PointerEvent("pointerdown", opts));
   window.dispatchEvent(new PointerEvent("pointermove", { ...opts, clientX: gx - 40, clientY: gy - 90 }));
@@ -45,7 +45,7 @@ await page.evaluate(({ gx, gy }) => {
 await page.waitForTimeout(400);
 
 const after = await page.evaluate(() => {
-  const shell = document.getElementById("anton-cheat-host").shadowRoot.querySelector(".shell");
+  const shell = document.getElementById("amethyst-host").shadowRoot.querySelector(".shell");
   return { shell: shell.getBoundingClientRect().toJSON(), settings: { w: window.__amethyst.state.settings.width, h: window.__amethyst.state.settings.panelH } };
 });
 

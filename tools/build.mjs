@@ -55,7 +55,7 @@ try {
 }
 
 const targets = [
-  join(root, "ios", "AntonCheat", "AntonCheat.js"),
+  join(root, "ios", "Amethyst", "Anton.js"),
   join(root, "web", "amethyst.js"),
   join(root, "extension", "amethyst.js")
 ];
@@ -72,7 +72,7 @@ mkdirSync(join(root, "dist"), { recursive: true });
 const userscript = `// ==UserScript==
 // @name         Amethyst for ANTON
 // @namespace    llc.olltaterfx.amethyst
-// @version      3.2.5
+// @version      3.2.6
 // @description  On-device answer key, autopilot and score lab for anton.app
 // @match        https://anton.app/*
 // @match        https://*.anton.app/*
@@ -168,7 +168,7 @@ const probe = `/* AMETHYST probe — Run JavaScript on Webpage, then add "Show R
     " | ready=" + document.readyState +
     " | app=" + (typeof window.app) +
     " | log=" + (typeof window.log) +
-    " | host=" + !!document.getElementById("anton-cheat-host");
+    " | host=" + !!document.getElementById("amethyst-host");
   try {
     var old = document.getElementById("amethyst-probe");
     if (old) old.remove();
@@ -190,8 +190,8 @@ console.log("wrote dist\\shortcut-probe.js — " + (probe.length / 1024).toFixed
 const bookmarklet = "javascript:" + encodeURIComponent(
   "/* amethyst v3 */" + bundle
 );
-writeFileSync(join(root, "dist", "bookmarklet.txt"), bookmarklet, "utf8");
-console.log(`wrote dist\\bookmarklet.txt — ${(bookmarklet.length / 1024).toFixed(1)} KB`);
+writeFileSync(join(root, "dist", "anton-bookmarklet.txt"), bookmarklet, "utf8");
+console.log(`wrote dist\\anton-bookmarklet.txt — ${(bookmarklet.length / 1024).toFixed(1)} KB`);
 
 console.log(`\nmodules: ${files.join("  ")}`);
 

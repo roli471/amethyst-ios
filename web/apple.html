@@ -192,7 +192,7 @@
         <code>document.title</code>), select everything, paste. The field will look like a wall
         of code — that is correct.</p>
         <p>Under the action add <b>Show Result</b> so the next screen tells you whether the
-        script ran. AMETHYST returns <code>amethyst 3.2.5 ready</code> when it boots.</p>
+        script ran. AMETHYST returns <code>amethyst 3.2.6 ready</code> when it boots.</p>
       </li>
       <li>
         <b>Name it and allow scripts</b>
@@ -288,7 +288,7 @@
       <tr><th>“Allow Running Scripts” toggle missing</th><td><b>Settings → Shortcuts → Advanced</b>. On iOS 16 it is inside the Shortcuts app → <b>Settings</b> tab, not the system Settings app.</td></tr>
       <tr><th>“Keine Konvertierung von Text in Safari-Webseite” / “no conversion of Text to Safari web page”</th><td>The action got text, not the page. Two fixes: (1) shortcut <b>ⓘ</b> → <b>Receive</b> → turn <b>Web Pages</b> on, <b>Text</b> and <b>URLs</b> off; (2) tap the input chip under “Run JavaScript on Webpage” and pick <b>Shortcut Input</b>. Then run it from <b>Share → Amethyst</b> on the anton.app tab, never by pasting text into the shortcut.</td></tr>
       <tr><th>Shortcut does nothing</th><td>It must run on an <b>anton.app</b> tab, not on this site. Check the Share Sheet is sending the page URL, and that the shortcut has <b>Show in Share Sheet</b> on. Run <a href="#copy-probe" style="color:var(--accent)">the probe</a> first — if the yellow bar appears, the action works and the injector paste is the problem.</td></tr>
-      <tr><th>“It ran” but no gem appears</th><td>Add <b>Show Result</b> under the action. If it prints <code>amethyst 3.2.5 ready</code> the panel is mounted but hidden behind Safari's overlay — scroll, wait a second, or tap the page once. If it prints nothing, the code field is empty.</td></tr>
+      <tr><th>“It ran” but no gem appears</th><td>Add <b>Show Result</b> under the action. If it prints <code>amethyst 3.2.6 ready</code> the panel is mounted but hidden behind Safari's overlay — scroll, wait a second, or tap the page once. If it prints nothing, the code field is empty.</td></tr>
       <tr><th>Probe prints <code>app=undefined</code></th><td>Shortcuts is not seeing the page's own JavaScript on that tab. Use the bookmark method instead, or install the Safari extension — both run in the real page world.</td></tr>
       <tr><th>“Not allowed to run JavaScript”</th><td>Turn on <b>Allow Running Scripts</b>, then run it again and answer <b>Always Allow</b> on the Safari prompt.</td></tr>
       <tr><th>Gem bubble missing</th><td>Wait two seconds and scroll — the bubble sits bottom-right. If the page reloaded, run the shortcut again. Check you are logged in.</td></tr>
@@ -355,7 +355,7 @@
     })
     .catch(function () { status.textContent = "injector missing — run node tools/build.mjs"; });
 
-  fetch("dist/bookmarklet.txt", { cache: "no-store" })
+  fetch("dist/anton-bookmarklet.txt", { cache: "no-store" })
     .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error("missing")); })
     .then(function (code) { bm = code.trim(); })
     .catch(function () {});

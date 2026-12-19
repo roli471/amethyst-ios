@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { JSDOM, VirtualConsole } from "jsdom";
 
-const bundle = readFileSync(new URL("../ios/AntonCheat/AntonCheat.js", import.meta.url), "utf8");
+const bundle = readFileSync(new URL("../ios/Amethyst/Anton.js", import.meta.url), "utf8");
 
 function makeDom() {
   const vc = new VirtualConsole();
@@ -111,7 +111,7 @@ console.log("amethyst harness");
 
   api.state.settings.highlightCorrect = true;
   api.highlight();
-  const marks = window.document.getElementById("anton-cheat-host").shadowRoot.querySelectorAll(".hl-box");
+  const marks = window.document.getElementById("amethyst-host").shadowRoot.querySelectorAll(".hl-box");
   check("highlight marks", marks.length === 1, String(marks.length));
   window.close();
 }
@@ -217,7 +217,7 @@ console.log("amethyst harness");
   await ready(dom);
   const api = window.__amethyst;
   api.open();
-  const shadow = window.document.getElementById("anton-cheat-host").shadowRoot;
+  const shadow = window.document.getElementById("amethyst-host").shadowRoot;
   check("shell rendered", !!shadow.querySelector(".shell"));
   check("rail tabs", shadow.querySelectorAll(".rail-tab").length === 6,
     String(shadow.querySelectorAll(".rail-tab").length));
@@ -278,7 +278,7 @@ console.log("amethyst harness");
     String(after.profile.wallets.coins));
 
   api.open();
-  const shadow = window.document.getElementById("anton-cheat-host").shadowRoot;
+  const shadow = window.document.getElementById("amethyst-host").shadowRoot;
   const root = shadow.querySelector(".amethyst-root");
   check("3-star default on", api.state.settings.starSafe === true,
     String(api.state.settings.starSafe));
@@ -317,7 +317,7 @@ console.log("amethyst harness");
   api.state.slide = slide;
   api.state.panelOpen = true;
   api.highlight();
-  const sh = window.document.getElementById("anton-cheat-host").shadowRoot;
+  const sh = window.document.getElementById("amethyst-host").shadowRoot;
   const marks = sh.querySelectorAll(".hl-box");
   check("unknown trainer still marks answer", marks.length >= 1, String(marks.length));
 
@@ -335,7 +335,7 @@ console.log("amethyst harness");
   api2.state.slide = typed;
   api2.state.panelOpen = true;
   api2.highlight();
-  const sh2 = window2.document.getElementById("anton-cheat-host").shadowRoot;
+  const sh2 = window2.document.getElementById("amethyst-host").shadowRoot;
   check("typed task marks input", sh2.querySelectorAll(".hl-box").length >= 1,
     String(sh2.querySelectorAll(".hl-box").length));
   window.close();
@@ -412,10 +412,10 @@ console.log("amethyst harness");
   check("safari boot is idempotent", sw.__amethyst === apiRef);
 
   /* a page that dropped the host while the flag stayed set must re-mount */
-  sw.document.getElementById("anton-cheat-host").remove();
+  sw.document.getElementById("amethyst-host").remove();
   sw.eval(bootJs);
   await new Promise((r) => setTimeout(r, 200));
-  check("shortcuts re-run re-mounts a missing panel", !!sw.document.getElementById("anton-cheat-host"));
+  check("shortcuts re-run re-mounts a missing panel", !!sw.document.getElementById("amethyst-host"));
   sw.close();
 }
 

@@ -39,9 +39,9 @@ jobs:
       - name: archive
         working-directory: ios
         run: |
-          for SCHEME in AntonCheat Kahoot Quizlet; do
+          for SCHEME in Amethyst Anton Kahoot Quizlet; do
             xcodebuild \
-              -project AntonCheat.xcodeproj \
+              -project Amethyst.xcodeproj \
               -scheme "$SCHEME" \
               -configuration Release \
               -sdk iphoneos \
@@ -71,9 +71,10 @@ jobs:
             cp "$SCHEME.ipa" "$GITHUB_WORKSPACE/ipa/$OUT"
             ls -lh "$GITHUB_WORKSPACE/ipa/$OUT"
           }
-          package AntonCheat AntonCheat-ios.ipa
-          package Kahoot Kahoot-ios.ipa
-          package Quizlet Quizlet-ios.ipa
+          package Amethyst Amethyst.ipa
+          package Anton Anton.ipa
+          package Kahoot Kahoot.ipa
+          package Quizlet Quizlet.ipa
 
       - uses: actions/upload-artifact@v4
         with:

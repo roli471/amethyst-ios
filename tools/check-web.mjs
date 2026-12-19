@@ -67,10 +67,10 @@ for (const required of [
   "extension/icons/icon48.png",
   "extension/icons/icon128.png",
   "dist/amethyst.user.js",
-  "dist/bookmarklet.txt",
+  "dist/anton-bookmarklet.txt",
   "dist/shortcut-probe.js",
   "dist/amethyst-userscripts.zip",
-  "ios/AntonCheat/AntonCheat.js",
+  "ios/Amethyst/Anton.js",
   "kahoot/web/amethyst-kahoot.js",
   "kahoot/extension/manifest.json",
   "kahoot/extension/amethyst-kahoot.js",
@@ -79,7 +79,7 @@ for (const required of [
   "kahoot/dist/amethyst-kahoot-extension.zip",
   "kahoot/dist/kahoot-bookmarklet.txt",
   "kahoot/dist/kahoot-probe.js",
-  "ios/AntonCheat/AmethystKahoot.js",
+  "ios/Amethyst/AmethystKahoot.js",
   "quizlet/web/amethyst-quizlet.js",
   "quizlet/extension/manifest.json",
   "quizlet/extension/amethyst-quizlet.js",
@@ -88,7 +88,7 @@ for (const required of [
   "quizlet/dist/amethyst-quizlet-extension.zip",
   "quizlet/dist/quizlet-bookmarklet.txt",
   "quizlet/dist/quizlet-probe.js",
-  "ios/AntonCheat/AmethystQuizlet.js"
+  "ios/Amethyst/AmethystQuizlet.js"
 ]) {
   if (!existsSync(join(root, required))) fail("missing build output: " + required);
   else console.log("  ok   " + required);

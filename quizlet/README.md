@@ -43,7 +43,7 @@ Outputs:
 | `dist/amethyst-quizlet-extension.zip` | unpacked-extension zip |
 | `dist/quizlet-bookmarklet.txt` | bookmarklet |
 | `dist/quizlet-probe.js` | Shortcuts probe |
-| `../ios/AntonCheat/AmethystQuizlet.js` | copy bundled by the iOS wrapper |
+| `../ios/Amethyst/AmethystQuizlet.js` | copy bundled by the iOS wrapper |
 | `web/dist/` | same dist files for the Quizlet landing page |
 
 ## What it does
@@ -136,7 +136,7 @@ module guard replaces the old host and rebuilds the index).
 
 `ios/Quizlet/QuizletAppDelegate.swift` boots the shared `MainViewController` with
 `AMETHYST_SITES=quizlet` so the Quizlet IPA opens `quizlet.com` only. The unified
-`AntonCheat` target bundles `AntonCheat.js`, `AmethystKahoot.js` and
+`Amethyst` target bundles `Anton.js`, `AmethystKahoot.js` and
 `AmethystQuizlet.js`; single-tap the title bar and pick **Open quizlet**, or five-tap
 to toggle the panel. Hosts guarded: `quizlet.com` and `quizlet.live`.
 

@@ -213,7 +213,7 @@
     }
   }
 
-  fetch("dist/bookmarklet.txt", { cache: "no-store" })
+  fetch("dist/anton-bookmarklet.txt", { cache: "no-store" })
     .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error("missing")); })
     .then(function (code) {
       bm = code.trim();

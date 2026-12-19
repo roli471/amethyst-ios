@@ -672,7 +672,7 @@ async function pilotAct(lp, slide) {
   p.phase = "advance";
   var starSafe = !!s.starSafe;
 
-  /* nothing readable left and no green: re-run the plan before any cheat */
+  /* nothing readable left and no green: re-run the plan before acting */
   var stuckFor = now - (p.stuckAt || now);
   if (!p.checked && starSafe && plan.steps.length && !planApplied(plan, slide) &&
       (p.reSelect || 0) < 2 && stuckFor > Math.max(1200, speed * 3)) {

@@ -5,7 +5,10 @@ DerivedData/
 ios/build/
 ios/*.xcodeproj
 ios/*.xcworkspace
-ios/AntonCheat/Info.plist
+ios/Amethyst/Info.plist
+ios/Anton/Info.plist
+ios/Kahoot/Info.plist
+ios/Quizlet/Info.plist
 dist/*
 !dist/.gitkeep
 

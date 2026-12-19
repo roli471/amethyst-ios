@@ -1643,7 +1643,7 @@ function renderLoot() {
   addField(scroll, "coinValue", "Coin value", "Written into every scanned numeric field, re-applied every few seconds.", { type: "number", number: true });
   addToggle(scroll, "lootPersist", "Persist coins", "Re-applies the coin value while the app runs and saves it back to storage.");
   addToggle(scroll, "patchResponses", "Patch wallet traffic", "Rewrite wallet/shop responses in flight: coins never drop, prices zero.");
-  addToggle(scroll, "lootDisplay", "Loot badge", "Little gem badge on the bubble while the cheat is active.");
+  addToggle(scroll, "lootDisplay", "Loot badge", "Little gem badge on the bubble while Amethyst is active.");
 
   sec(scroll, "Targets");
   var list = h("div", "loot-list");
@@ -1727,7 +1727,7 @@ function renderMore() {
   on(openRemote, "click", function () {
     var room = ghostRoomName();
     if (!room) { toast("set a room first"); return; }
-    var base = state.settings.remoteUrl || "https://ropro15.github.io/anton-cheat/remote.html";
+    var base = state.settings.remoteUrl || "https://roli471.github.io/amethyst-ios/remote.html";
     openExternal(base + "?room=" + encodeURIComponent(room) + "&broker=" + encodeURIComponent(state.settings.ghostBroker || ""));
   });
   ghostGrid.appendChild(openRemote);
