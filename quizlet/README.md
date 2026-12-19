@@ -9,6 +9,15 @@ control.
 
 No server, no proxy, no certificate, no modified client. One injector, four shapes.
 
+Study games are covered too: **Blast** (`/blast/<setId>`), **Blocks**
+(`/blocks/<setId>`) and **Charms** (`/charms/<setId>`), plus the set-scoped
+`/<setId>/blast|blocks|charms` routes. Auto mode waits a configurable
+**completion delay** (1–30 s) before answering — separate settings for
+**normal** modes and **live** (the Config tab sliders, default 3 s each).
+Manual Answer now and match bursts skip the wait.
+
+
+
 ## Build
 
 ```bash

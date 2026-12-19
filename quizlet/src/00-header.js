@@ -9,8 +9,8 @@
  * Source is split under src/ and stitched by tools/build.mjs.
  */
 
-var VERSION = "0.2.0";
-var BUILD_TAG = "amethyst-quizlet.0.2.0";
+var VERSION = "0.3.0";
+var BUILD_TAG = "amethyst-quizlet.0.3.0";
 
 if (window.__amethystQuizletLoaded) {
   if (document.getElementById("amethyst-quizlet-host")) return;
@@ -38,7 +38,9 @@ var DEFAULT_SETTINGS = {
   highlight: true,
   bubble: true,
   openOnLoad: true,
-  interval: 600
+  interval: 600,
+  delayNormal: 3,
+  delayLive: 3
 };
 
 var TAB_NAMES = ["answer", "match", "terms", "config"];
@@ -81,6 +83,31 @@ function storeDel(key) {
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+/* Game completion delay: 1–30 whole seconds. Auto mode waits this long after a
+   prompt/board appears before it answers or advances. Separate values for
+   Quizlet Live and the normal modes. */
+function clampDelay(value) {
+  var n = Math.round(Number(value));
+  if (!isFinite(n)) n = 3;
+  return clamp(n, 1, 30);
+}
+
+function delaySecondsForMode(mode) {
+  var m = mode || state.mode || "";
+  return clampDelay(m === "live" ? settings.delayLive : settings.delayNormal);
+}
+
+function delayMsForMode(mode) {
+  return delaySecondsForMode(mode) * 1000;
+}
+
+function resetDelayGate() {
+  state.delay.key = "";
+  state.delay.since = 0;
+  state.delay.until = 0;
+  state.delay.matchStarted = false;
 }
 
 function rawText(value) {
@@ -142,6 +169,8 @@ function mergeSettings(raw) {
     }
   }
   out.interval = clamp(Math.round(out.interval || 600), 150, 5000);
+  out.delayNormal = clampDelay(out.delayNormal);
+  out.delayLive = clampDelay(out.delayLive);
   return out;
 }
 
@@ -149,6 +178,8 @@ var settings = mergeSettings(storeGet(CFG_KEY));
 
 function saveSettings() {
   settings.interval = clamp(Math.round(settings.interval || 600), 150, 5000);
+  settings.delayNormal = clampDelay(settings.delayNormal);
+  settings.delayLive = clampDelay(settings.delayLive);
   storeSet(CFG_KEY, settings);
 }
 
@@ -198,6 +229,7 @@ var state = {
   bubblePos: null,
   tab: "answer",
   auto: { lastRun: 0, count: 0, lastKey: "" },
+  delay: { key: "", since: 0, until: 0, matchStarted: false },
   advance: { lastAt: 0, sig: "" },
   match: {
     burstUntil: 0,

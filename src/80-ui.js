@@ -825,8 +825,6 @@ function addField(parent, key, label, desc, opts) {
   input.addEventListener("change", function () {
     var v = input.value;
     if (opts.number) v = Number(v) || 0;
-    if (opts.min != null && typeof v === "number" && v < opts.min) v = opts.min;
-    if (opts.max != null && typeof v === "number" && v > opts.max) v = opts.max;
     state.settings[key] = v;
     onSettingChange(key);
     saveSettings();
@@ -1049,9 +1047,6 @@ function onSettingChange(key) {
     case "tabHotkeys":
       paintQuickBar();
       break;
-    case "completionDelay":
-      state.settings.completionDelay = clampCompletionDelay(state.settings.completionDelay);
-      break;
     default:
       break;
   }
@@ -1147,8 +1142,6 @@ function renderLesson() {
     { value: 60, label: "instant" }
   ]);
   addToggle(scroll, "pilotHuman", "Human jitter", "Random delay per action so the pacing is not metronomic.");
-  addField(scroll, "completionDelay", "Completion delay (s)", "1–30 s hold before a lesson finishes or moves on, live and normal modes.", { type: "number", number: true, min: 1, max: 30 });
-  addToggle(scroll, "completionCountdown", "Delay countdown toast", "Show the remaining hold when the final slide is done.");
   addToggle(scroll, "pilotMarathon", "Marathon", "When a lesson ends, hunt the next level button.");
   addToggle(scroll, "autoNextLesson", "Next lesson", "Press the next-level/continue button on the finish screen.");
 
@@ -1217,7 +1210,6 @@ function paintLessonLive() {
         if (p.busy) text = "acting";
         else if (p.phase === "step") text = "step " + Math.min(p.index + 1, (p.plan && p.plan.steps.length) || 1) + "/" + ((p.plan && p.plan.steps.length) || 1);
         else if (p.phase === "advance") text = "advance";
-        else if (p.phase === "finishing") text = "finishing";
         else if (p.phase === "done") text = "done";
         else text = "watching";
       }
@@ -1304,8 +1296,7 @@ function renderGames() {
     { value: 2, label: "2×" }
   ]);
   addToggle(scroll, "soundOn", "Game sounds", "setSoundsEnabled on pixiApp.");
-  addToggle(scroll, "autoRetry", "Auto retry", "Press try-again controls when the round ends, after the completion delay.");
-  addToggle(scroll, "autoInjectScore", "Auto inject score", "Wait the completion delay, then submit the score over the real one when the round ends.");
+  addToggle(scroll, "autoRetry", "Auto retry", "Press try-again controls when the round ends.");
   addToggle(scroll, "gameHud", "Floating HUD", "Small game/score chip on screen.");
 
   sec(scroll, "Recent scores");
@@ -1353,8 +1344,6 @@ function renderTools() {
   addToggle(scroll, "pilotFallback", "Solution fallback", "Press the app's solution when the DOM is unreadable. Counts as wrong in 3-star mode.");
   addToggle(scroll, "solverWatchdog", "Stall watchdog", "When nothing goes green for a while, press solution instead of waiting.");
   addField(scroll, "pilotMaxTries", "Max tries", "Retries per step before moving on.", { type: "number", number: true });
-  addField(scroll, "completionDelay", "Completion delay (s)", "1–30 s hold before a lesson finishes or moves on, live and normal modes.", { type: "number", number: true, min: 1, max: 30 });
-  addToggle(scroll, "completionCountdown", "Delay countdown toast", "Show the remaining hold when the final slide is done.");
   addToggle(scroll, "pilotForceSkip", "Force skip", "Call playNextSlide when a slide won't advance. Breaks stars.");
   addToggle(scroll, "pilotMarathon", "Marathon", "Hunt the next level on the finish screen.");
 

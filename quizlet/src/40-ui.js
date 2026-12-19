@@ -327,6 +327,29 @@ function buildUi() {
   rangeRow.appendChild(intervalInput);
   rangeRow.appendChild(intervalOut);
   paneConfig.appendChild(rangeRow);
+
+  function delayRow(label, part, minOutPart) {
+    var row = mk("div", "q-range");
+    row.appendChild(mk("span", "", label));
+    var input = mk("input");
+    input.setAttribute("type", "range");
+    input.setAttribute("min", "1");
+    input.setAttribute("max", "30");
+    input.setAttribute("step", "1");
+    input.setAttribute("data-part", part);
+    var out = mk("span", "", "3s");
+    out.setAttribute("data-part", minOutPart);
+    row.appendChild(input);
+    row.appendChild(out);
+    paneConfig.appendChild(row);
+    return { input: input, out: out };
+  }
+  var delayNormalRow = delayRow("Completion delay · normal", "delay-normal", "delay-normal-out");
+  var delayNormalInput = delayNormalRow.input;
+  var delayNormalOut = delayNormalRow.out;
+  var delayLiveRow = delayRow("Completion delay · live", "delay-live", "delay-live-out");
+  var delayLiveInput = delayLiveRow.input;
+  var delayLiveOut = delayLiveRow.out;
   var cfgRow = mk("div", "q-row wrap");
   var refreshBtn = mk("button", "q-btn", "Reload terms");
   refreshBtn.setAttribute("data-act", "reload-terms");
@@ -388,6 +411,10 @@ function buildUi() {
     toggleEls: toggleEls,
     intervalInput: intervalInput,
     intervalOut: intervalOut,
+    delayNormalInput: delayNormalInput,
+    delayNormalOut: delayNormalOut,
+    delayLiveInput: delayLiveInput,
+    delayLiveOut: delayLiveOut,
     logBox: logBox,
     cfgFoot: cfgFoot
   };
@@ -417,6 +444,19 @@ function bindUiEvents(u) {
     saveSettings();
     paint(true);
   });
+  function bindDelayInput(input, key) {
+    if (!input) return;
+    input.addEventListener("input", function () {
+      var n = Number(input.value);
+      if (!isFinite(n)) return;
+      settings[key] = clampDelay(n);
+      resetDelayGate();
+      saveSettings();
+      paint(true);
+    });
+  }
+  bindDelayInput(u.delayNormalInput, "delayNormal");
+  bindDelayInput(u.delayLiveInput, "delayLive");
   u.termsBox.addEventListener("click", function (ev) {
     var row = ev.target && ev.target.closest ? ev.target.closest(".q-term") : null;
     if (!row) return;
@@ -528,6 +568,7 @@ function handleUiAction(act, btn) {
   }
   if (act === "reset-settings") {
     resetSettings();
+    resetDelayGate();
     applyBubbleVisibility();
     paint(true);
     return;
@@ -737,6 +778,8 @@ function buildDiffSig() {
     state.scan && state.scan.mode,
     state.panelOpen, state.tab, settings.auto, settings.autoAdvance, settings.matchAuto,
     settings.highlight, settings.bubble, settings.openOnLoad, settings.interval,
+    settings.delayNormal, settings.delayLive,
+    delayRemainingSec(),
     state.title, state.source, state.termsVersion, state.indexVersion,
     state.auto.count, state.match.solvedPairs, state.log.length, state.manualCount,
     state.mode
@@ -823,7 +866,13 @@ function paintAnswer(scan, mode, kind) {
   if (mode === "flashcards") u.answerBtn.disabled = false;
   u.answerBtn.textContent = mode === "match" ? "Solve match" : (mode === "flashcards" ? "Flip / Next" : "Answer now");
 
-  var autoText = settings.auto ? "auto: on · every " + settings.interval + "ms" : "auto: off";
+  var autoText = settings.auto
+    ? "auto: on · every " + settings.interval + "ms · delay " + delaySecondsForMode(mode) + "s" + (mode === "live" ? " live" : "")
+    : "auto: off";
+  if (settings.auto) {
+    var leftSec = delayRemainingSec();
+    if (leftSec > 0) autoText += " · answering in " + leftSec + "s";
+  }
   if (state.auto.count) autoText += " · " + state.auto.count + " action" + (state.auto.count === 1 ? "" : "s");
   u.autoLine.textContent = autoText;
 
@@ -907,6 +956,14 @@ function paintConfig() {
   }
   u.intervalInput.value = String(settings.interval);
   u.intervalOut.textContent = settings.interval + "ms";
+  if (u.delayNormalInput) {
+    u.delayNormalInput.value = String(settings.delayNormal);
+    u.delayNormalOut.textContent = settings.delayNormal + "s";
+  }
+  if (u.delayLiveInput) {
+    u.delayLiveInput.value = String(settings.delayLive);
+    u.delayLiveOut.textContent = settings.delayLive + "s";
+  }
   u.cfgFoot.textContent = "amethyst-quizlet " + VERSION + " · " + BUILD_TAG;
 
   var sig = state.log.length + "|" + (state.log[0] ? state.log[0].text + state.log[0].at : "");

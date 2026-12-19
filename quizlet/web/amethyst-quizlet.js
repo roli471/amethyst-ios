@@ -17,8 +17,8 @@
  * Source is split under src/ and stitched by tools/build.mjs.
  */
 
-var VERSION = "0.2.0";
-var BUILD_TAG = "amethyst-quizlet.0.2.0";
+var VERSION = "0.3.0";
+var BUILD_TAG = "amethyst-quizlet.0.3.0";
 
 if (window.__amethystQuizletLoaded) {
   if (document.getElementById("amethyst-quizlet-host")) return;
@@ -46,7 +46,9 @@ var DEFAULT_SETTINGS = {
   highlight: true,
   bubble: true,
   openOnLoad: true,
-  interval: 600
+  interval: 600,
+  delayNormal: 3,
+  delayLive: 3
 };
 
 var TAB_NAMES = ["answer", "match", "terms", "config"];
@@ -89,6 +91,31 @@ function storeDel(key) {
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+/* Game completion delay: 1–30 whole seconds. Auto mode waits this long after a
+   prompt/board appears before it answers or advances. Separate values for
+   Quizlet Live and the normal modes. */
+function clampDelay(value) {
+  var n = Math.round(Number(value));
+  if (!isFinite(n)) n = 3;
+  return clamp(n, 1, 30);
+}
+
+function delaySecondsForMode(mode) {
+  var m = mode || state.mode || "";
+  return clampDelay(m === "live" ? settings.delayLive : settings.delayNormal);
+}
+
+function delayMsForMode(mode) {
+  return delaySecondsForMode(mode) * 1000;
+}
+
+function resetDelayGate() {
+  state.delay.key = "";
+  state.delay.since = 0;
+  state.delay.until = 0;
+  state.delay.matchStarted = false;
 }
 
 function rawText(value) {
@@ -150,6 +177,8 @@ function mergeSettings(raw) {
     }
   }
   out.interval = clamp(Math.round(out.interval || 600), 150, 5000);
+  out.delayNormal = clampDelay(out.delayNormal);
+  out.delayLive = clampDelay(out.delayLive);
   return out;
 }
 
@@ -157,6 +186,8 @@ var settings = mergeSettings(storeGet(CFG_KEY));
 
 function saveSettings() {
   settings.interval = clamp(Math.round(settings.interval || 600), 150, 5000);
+  settings.delayNormal = clampDelay(settings.delayNormal);
+  settings.delayLive = clampDelay(settings.delayLive);
   storeSet(CFG_KEY, settings);
 }
 
@@ -206,6 +237,7 @@ var state = {
   bubblePos: null,
   tab: "answer",
   auto: { lastRun: 0, count: 0, lastKey: "" },
+  delay: { key: "", since: 0, until: 0, matchStarted: false },
   advance: { lastAt: 0, sig: "" },
   match: {
     burstUntil: 0,
@@ -2397,10 +2429,10 @@ function actionNow() {
 
 /* ----- auto loop ----- */
 
-function autoStep() {
+function autoStep(preScan) {
   var now = Date.now();
   state.auto.lastRun = now;
-  var scan = recomputeScan();
+  var scan = preScan || recomputeScan();
   if (scan.mode === "match" || scan.mode === "flashcards" || scan.mode === "set" || scan.mode === "page") return false;
 
   if (solveScan(scan)) {
@@ -2899,6 +2931,29 @@ function buildUi() {
   rangeRow.appendChild(intervalInput);
   rangeRow.appendChild(intervalOut);
   paneConfig.appendChild(rangeRow);
+
+  function delayRow(label, part, minOutPart) {
+    var row = mk("div", "q-range");
+    row.appendChild(mk("span", "", label));
+    var input = mk("input");
+    input.setAttribute("type", "range");
+    input.setAttribute("min", "1");
+    input.setAttribute("max", "30");
+    input.setAttribute("step", "1");
+    input.setAttribute("data-part", part);
+    var out = mk("span", "", "3s");
+    out.setAttribute("data-part", minOutPart);
+    row.appendChild(input);
+    row.appendChild(out);
+    paneConfig.appendChild(row);
+    return { input: input, out: out };
+  }
+  var delayNormalRow = delayRow("Completion delay · normal", "delay-normal", "delay-normal-out");
+  var delayNormalInput = delayNormalRow.input;
+  var delayNormalOut = delayNormalRow.out;
+  var delayLiveRow = delayRow("Completion delay · live", "delay-live", "delay-live-out");
+  var delayLiveInput = delayLiveRow.input;
+  var delayLiveOut = delayLiveRow.out;
   var cfgRow = mk("div", "q-row wrap");
   var refreshBtn = mk("button", "q-btn", "Reload terms");
   refreshBtn.setAttribute("data-act", "reload-terms");
@@ -2960,6 +3015,10 @@ function buildUi() {
     toggleEls: toggleEls,
     intervalInput: intervalInput,
     intervalOut: intervalOut,
+    delayNormalInput: delayNormalInput,
+    delayNormalOut: delayNormalOut,
+    delayLiveInput: delayLiveInput,
+    delayLiveOut: delayLiveOut,
     logBox: logBox,
     cfgFoot: cfgFoot
   };
@@ -2989,6 +3048,19 @@ function bindUiEvents(u) {
     saveSettings();
     paint(true);
   });
+  function bindDelayInput(input, key) {
+    if (!input) return;
+    input.addEventListener("input", function () {
+      var n = Number(input.value);
+      if (!isFinite(n)) return;
+      settings[key] = clampDelay(n);
+      resetDelayGate();
+      saveSettings();
+      paint(true);
+    });
+  }
+  bindDelayInput(u.delayNormalInput, "delayNormal");
+  bindDelayInput(u.delayLiveInput, "delayLive");
   u.termsBox.addEventListener("click", function (ev) {
     var row = ev.target && ev.target.closest ? ev.target.closest(".q-term") : null;
     if (!row) return;
@@ -3100,6 +3172,7 @@ function handleUiAction(act, btn) {
   }
   if (act === "reset-settings") {
     resetSettings();
+    resetDelayGate();
     applyBubbleVisibility();
     paint(true);
     return;
@@ -3309,6 +3382,8 @@ function buildDiffSig() {
     state.scan && state.scan.mode,
     state.panelOpen, state.tab, settings.auto, settings.autoAdvance, settings.matchAuto,
     settings.highlight, settings.bubble, settings.openOnLoad, settings.interval,
+    settings.delayNormal, settings.delayLive,
+    delayRemainingSec(),
     state.title, state.source, state.termsVersion, state.indexVersion,
     state.auto.count, state.match.solvedPairs, state.log.length, state.manualCount,
     state.mode
@@ -3395,7 +3470,13 @@ function paintAnswer(scan, mode, kind) {
   if (mode === "flashcards") u.answerBtn.disabled = false;
   u.answerBtn.textContent = mode === "match" ? "Solve match" : (mode === "flashcards" ? "Flip / Next" : "Answer now");
 
-  var autoText = settings.auto ? "auto: on · every " + settings.interval + "ms" : "auto: off";
+  var autoText = settings.auto
+    ? "auto: on · every " + settings.interval + "ms · delay " + delaySecondsForMode(mode) + "s" + (mode === "live" ? " live" : "")
+    : "auto: off";
+  if (settings.auto) {
+    var leftSec = delayRemainingSec();
+    if (leftSec > 0) autoText += " · answering in " + leftSec + "s";
+  }
   if (state.auto.count) autoText += " · " + state.auto.count + " action" + (state.auto.count === 1 ? "" : "s");
   u.autoLine.textContent = autoText;
 
@@ -3479,6 +3560,14 @@ function paintConfig() {
   }
   u.intervalInput.value = String(settings.interval);
   u.intervalOut.textContent = settings.interval + "ms";
+  if (u.delayNormalInput) {
+    u.delayNormalInput.value = String(settings.delayNormal);
+    u.delayNormalOut.textContent = settings.delayNormal + "s";
+  }
+  if (u.delayLiveInput) {
+    u.delayLiveInput.value = String(settings.delayLive);
+    u.delayLiveOut.textContent = settings.delayLive + "s";
+  }
   u.cfgFoot.textContent = "amethyst-quizlet " + VERSION + " · " + BUILD_TAG;
 
   var sig = state.log.length + "|" + (state.log[0] ? state.log[0].text + state.log[0].at : "");
@@ -3539,6 +3628,7 @@ function handleUrlChange() {
   state.answered = Object.create(null);
   state.auto.lastKey = "";
   resetMatchRuntimeState();
+  resetDelayGate();
   var urlId = setIdFromLocation();
   if (prevSet && urlId !== prevSet) {
     state.terms = [];
@@ -3564,6 +3654,80 @@ function handleUrlChange() {
   return true;
 }
 
+/* Stable id for the question / advance currently on screen. A new key starts
+   the completion-delay countdown again. */
+function delayKeyForScan(scan) {
+  if (!scan) return "";
+  var mode = scan.mode || state.mode || "";
+  if (scan.kind === "none" && scan.advance && scan.advance.el) {
+    return mode + "|advance|" + (scan.advance.label || "") + "|" + (scan.note || "");
+  }
+  var promptKey = scan.prompt && scan.prompt.key ? scan.prompt.key : "";
+  return mode + "|" + (scan.kind || "") + "|" + promptKey + "|" + (scan.promptText || "") + "|" + (scan.answer || "");
+}
+
+function delayRemainingSec() {
+  if (!settings.auto) return 0;
+  var left = state.delay.until - Date.now();
+  return left > 0 ? Math.ceil(left / 1000) : 0;
+}
+
+/* Auto-answer waits out the mode's completion delay. Manual Answer now and a
+   manual match burst skip the gate. */
+function tickAutoWithDelay(now, mode) {
+  var scan = (state.scan && state.scanAt && now - state.scanAt < 200) ? state.scan : recomputeScan();
+  var key = delayKeyForScan(scan);
+  if (key !== state.delay.key) {
+    state.delay.key = key;
+    state.delay.since = now;
+    state.delay.until = now + delayMsForMode(mode);
+  }
+  if (now >= state.delay.until && now - state.auto.lastRun >= settings.interval) {
+    autoStep(scan);
+  }
+}
+
+function tickMatchWithDelay(now, mode) {
+  var m = state.match;
+  var burst = now < m.burstUntil;
+  if (!burst && !settings.matchAuto && !m.pending && !m.lastPair) return;
+  var dkey = "match|" + (location.pathname || "");
+  if (state.delay.key !== dkey) {
+    state.delay.key = dkey;
+    state.delay.since = now;
+    state.delay.until = now + delayMsForMode(mode);
+    state.delay.matchStarted = false;
+  }
+  if (burst) {
+    state.delay.matchStarted = true;
+    tickMatch();
+    return;
+  }
+  if (!state.delay.matchStarted) {
+    var tiles = [];
+    try { tiles = scanMatchTiles(); } catch (e) { tiles = []; }
+    if (!tiles.length) {
+      state.delay.since = now;
+      state.delay.until = now + delayMsForMode(mode);
+      return;
+    }
+    if (now < state.delay.until) return;
+    state.delay.matchStarted = true;
+    tickMatch();
+    return;
+  }
+  var left = [];
+  try { left = scanMatchTiles(); } catch (e2) { left = []; }
+  if (!left.length && !m.pending && !m.lastPair) {
+    /* board cleared: the next board gets a fresh completion delay */
+    state.delay.matchStarted = false;
+    state.delay.since = now;
+    state.delay.until = now + delayMsForMode(mode);
+    return;
+  }
+  tickMatch();
+}
+
 function tick() {
   try {
     var now = Date.now();
@@ -3581,11 +3745,9 @@ function tick() {
 
     var mode = state.mode;
     if (mode === "match") {
-      tickMatch();
+      tickMatchWithDelay(now, mode);
     } else if (settings.auto && mode !== "page" && mode !== "set" && mode !== "flashcards") {
-      if (now - state.auto.lastRun >= settings.interval) {
-        autoStep();
-      }
+      tickAutoWithDelay(now, mode);
     }
 
     var gap = 1500;
@@ -3679,8 +3841,12 @@ function publicApi() {
         else if (k === "interval") {
           var n = Number(patch[k]);
           if (isFinite(n)) settings.interval = clamp(Math.round(n), 250, 2000);
+        } else if (k === "delayNormal" || k === "delayLive") {
+          var d = Number(patch[k]);
+          if (isFinite(d)) settings[k] = clampDelay(d);
         }
       }
+      resetDelayGate();
       saveSettings();
       applyBubbleVisibility();
       state.lastPaintSig = "";
@@ -3689,6 +3855,7 @@ function publicApi() {
     },
     resetSettings: function () {
       resetSettings();
+      resetDelayGate();
       applyBubbleVisibility();
       state.lastPaintSig = "";
       if (state.panelOpen) paint(true);

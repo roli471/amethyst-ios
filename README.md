@@ -9,7 +9,7 @@ Everything is local: **no proxy, no certificate, no server, no modified ANTON
 build.** The optional ghost link is the only network feature and it is off by
 default.
 
-**Version:** 3.4.0 · **Codename:** amethyst · **Injector:** ~268 KB (+ Kahoot 0.6.0 · Quizlet 0.2.0)
+**Version:** 3.4.1 · **Codename:** amethyst · **Injector:** ~268 KB (+ Kahoot 0.6.0 · Quizlet 0.3.0)
 
 **Web:** https://ropro15.github.io/anton-cheat/ · **IPA:** [latest release](https://github.com/Ropro15/anton-cheat/releases/latest/download/AntonCheat-ios.ipa)
 
@@ -58,31 +58,32 @@ auto-advance, auto-solve match and highlighting.
   `amethyst-quizlet-extension.zip`, `quizlet-bookmarklet.txt`,
   `quizlet-probe.js`.
 
-## What's new in v3.4.0
+## What's new in v3.4.1
 
-- **English everywhere:** the iOS wrapper injects a document-start script that pins
+- **English everywhere (iOS wrapper):** a document-start script pins
   `navigator.language` / `navigator.languages` to `en-US`, writes
   `localStorage.deviceGuiLanguage = "en_us"`, sets `<html lang="en">` and adds
-  `Accept-Language: en-US,en;q=0.9` to `fetch` and XHR. The wrapper also sends
-  that header on page loads and opens new-window requests, and the bundle is
-  built with `CFBundleDevelopmentRegion: en`.
+  `Accept-Language: en-US,en;q=0.9` to `fetch` and XHR. The wrapper sends the
+  same header on page loads and new-window requests; bundles carry
+  `CFBundleDevelopmentRegion: en`.
 - **Settings / navigation fixed:** `NSURLErrorCancelled` (-999) and WebKit's
   `frameLoadInterruptedByPolicyChange` (102) are normal SPA/redirect
-  cancellations. They no longer pop the "Could not load the page" alert.
-- **Quizlet games (injector 0.2.0):** Blast, Blocks (Bausteine) and Charms
+  cancellations and no longer pop the "Could not load the page" alert.
+- **Quizlet games (injector 0.3.0):** Blast, Blocks (Bausteine) and Charms
   (Juwelen) are answered on `/blast/<setId>`, `/blocks/<setId>`,
-  `/charms/<setId>` and the `/<setId>/blast` style routes. Prompts come from
+  `/charms/<setId>` and `/<setId>/blast` style routes. Prompts come from
   `data-testid="prompt-text"` / `"smallPrompt"`, choices from
   `button.o1j29zlh`, typed answers from `input.iyv7i48` + Enter; answered
-  questions auto-click Next. The panel shows the game mode, Answer now and the
-  auto loop work on game pages.
-- **Completion delay (1–30 s):** a new Lesson/Tools field that holds the final
-  slide's check/continue in live and normal modes, Win 3★ (press again to
-  skip the hold), the slow-complete finish, the Marathon next-lesson hop and
-  game retry / auto-inject after a round ends. Countdown toast is optional.
-- **Auto inject score:** games can wait out the completion delay and submit
-  the score over the real one when the round ends.
-- **Versions:** injector 3.4.0, iOS 3.4.0 (build 22), Quizlet 0.2.0.
+  questions auto-click Next.
+- **Quizlet completion delay (1–30 s):** two independent sliders in the
+  Quizlet Config tab — **Completion delay · normal** and **Completion
+  delay · live** (default 3 s each). Auto-answer waits the delay after a
+  prompt appears before clicking/typing/advancing, and match auto-solve waits it
+  on every new board. The auto line shows the countdown ("answering in Ns");
+  manual Answer now and manual match solve skip the wait.
+- **ANTON injector:** unchanged from 3.3.7 (3.2.5). All completion-delay code
+  lives in the Quizlet injector only.
+- **Versions:** iOS 3.4.1 (build 23), Quizlet 0.3.0.
 
 ## What's new in v3.3.7
 

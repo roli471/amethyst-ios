@@ -110,7 +110,7 @@ const setDomRows = `
   const html = `<!DOCTYPE html><html><head><title>Basic Spanish Words Flashcards | Quizlet</title></head><body>
     <main>${setDomRows}</main></body></html>`;
   const { w, api } = await boot(html, "https://quizlet.com/1848820/basic-spanish-words-flash-cards/");
-  check("API exposed", !!api && api.version === "0.2.0");
+  check("API exposed", !!api && api.version === "0.3.0");
   check("set mode detected", api.state().mode === "set", api.state().mode);
   check("set id read from the URL", api.state().setId === "1848820", api.state().setId);
   check("DOM term rows loaded", api.state().termCount === 3, String(api.state().termCount));
@@ -248,8 +248,8 @@ const setDomRows = `
   api.importManual("bonita | pretty\nguapo | handsome");
   let taps = 0;
   w.document.querySelectorAll("button")[1].addEventListener("click", () => { taps++; });
-  api.set({ auto: true, interval: 250 });
-  await sleep(600);
+  api.set({ auto: true, interval: 250, delayNormal: 1 });
+  await sleep(1700);
   check("auto clicked the right answer", taps === 1, String(taps));
   const count = api.state().log.filter((l) => /handsome/.test(l.text)).length;
   check("auto action logged once", count === 1, String(count));
@@ -555,6 +555,82 @@ const setDomRows = `
   const b = await boot(html, "https://quizlet.com/1848820/charms");
   check("set-scoped charms route detected", b.api.state().mode === "charms", b.api.state().mode);
   b.w.close();
+}
+
+/* 18. completion delay: auto waits the configured seconds before answering */
+{
+  const html = `<!DOCTYPE html><html><head><title>Quizlet</title></head><body>
+    <main>
+      <div role="heading">What does “guapo” mean?</div>
+      <div>
+        <button>ugly</button>
+        <button>handsome</button>
+        <button>lazy</button>
+      </div>
+    </main></body></html>`;
+  const { w, api } = await boot(html, "https://quizlet.com/1848820/learn");
+  api.importManual("bonita | pretty\nguapo | handsome");
+  check("normal delay defaults to 3 s", api.settings().delayNormal === 3, String(api.settings().delayNormal));
+  check("live delay defaults to 3 s", api.settings().delayLive === 3, String(api.settings().delayLive));
+  let taps = 0;
+  w.document.querySelectorAll("button")[1].addEventListener("click", () => { taps++; });
+  api.set({ auto: true, interval: 250 });
+  await sleep(800);
+  check("auto holds during the 3 s delay", taps === 0, String(taps));
+  api.set({ delayNormal: 1 });
+  await sleep(1500);
+  check("auto answers once the delay elapses", taps === 1, String(taps));
+  const clamped = api.set({ delayNormal: 99, delayLive: 0 });
+  check("normal delay clamps to 30", clamped.delayNormal === 30, String(clamped.delayNormal));
+  check("live delay clamps to 1", clamped.delayLive === 1, String(clamped.delayLive));
+  w.close();
+}
+
+/* 19. live mode uses the live delay, not the normal one */
+{
+  const html = `<!DOCTYPE html><html><head><title>Quizlet</title></head><body>
+    <main>
+      <div role="heading">What does “guapo” mean?</div>
+      <div>
+        <button>ugly</button>
+        <button>handsome</button>
+        <button>lazy</button>
+      </div>
+    </main></body></html>`;
+  const { w, api } = await boot(html, "https://quizlet.com/1848820/live");
+  api.importManual("bonita | pretty\nguapo | handsome");
+  check("live mode detected", api.state().mode === "live", api.state().mode);
+  let taps = 0;
+  w.document.querySelectorAll("button")[1].addEventListener("click", () => { taps++; });
+  api.set({ auto: true, interval: 250, delayLive: 1, delayNormal: 30 });
+  await sleep(1600);
+  check("live delay drives the wait, not normal", taps === 1, String(taps));
+  w.close();
+}
+
+/* 20. match board auto-solve waits the completion delay too */
+{
+  const { w, api } = await boot(`<!DOCTYPE html><html><head><title>Quizlet</title></head><body><main id="board"></main></body></html>`,
+    "https://quizlet.com/1848820/match");
+  check("match mode detected with delay", api.state().mode === "match", api.state().mode);
+  api.importManual("bonita | pretty\nguapo | handsome");
+  const board = w.document.getElementById("board");
+  let clicks = 0;
+  function addTile(text, pair) {
+    const b = w.document.createElement("button");
+    b.textContent = text;
+    b.setAttribute("data-pair", pair);
+    b.addEventListener("click", () => { clicks++; });
+    board.appendChild(b);
+  }
+  addTile("bonita", "a"); addTile("pretty", "a");
+  addTile("guapo", "b"); addTile("handsome", "b");
+  api.set({ matchAuto: true, delayNormal: 1 });
+  await sleep(350);
+  check("match holds before the delay elapses", clicks === 0, String(clicks));
+  await sleep(1200);
+  check("match starts clicking after the delay", clicks > 0, String(clicks));
+  w.close();
 }
 
 console.log(failures ? `\n${failures} failure(s)` : "\nall Quizlet checks passed");

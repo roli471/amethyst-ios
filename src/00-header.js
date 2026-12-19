@@ -8,8 +8,8 @@
  * Source is split under src/ and stitched into one file by tools/build.mjs.
  */
 
-var VERSION = "3.4.0";
-var BUILD_TAG = "amethyst.3.4.0";
+var VERSION = "3.2.5";
+var BUILD_TAG = "amethyst.3.2.5";
 
 if (window.__antonCheatLoaded) {
   /* a previous run may have set the flag without mounting (Safari shortcuts
@@ -137,8 +137,6 @@ var DEFAULTS = {
   /* pacing */
   slowRealistic: true,
   slowSeconds: 1,
-  completionDelay: 5,
-  completionCountdown: true,
 
   /* games */
   scoreMultiplier: 1,
@@ -151,7 +149,6 @@ var DEFAULTS = {
   gameSpeed: 1,
   soundOn: true,
   gameHud: true,
-  autoInjectScore: false,
 
   /* panel */
   theme: "void",
@@ -256,7 +253,6 @@ var state = {
   beaconNode: null,
   answerRevealUntil: 0,
   slow: { running: false, timer: null, lp: null, mode: "", index: 0, n: 0, need: 0 },
-  winPending: null,
   gamePausedByUs: false,
   bypassScore: false,
   lastProgress: "",

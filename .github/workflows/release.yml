@@ -8,7 +8,7 @@ on:
       tag:
         description: "release tag, e.g. v3.3.7"
         required: true
-        default: "v3.4.0"
+        default: "v3.4.1"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -150,6 +150,16 @@ jobs:
       - name: write release notes
         run: |
           cat > RELEASE_NOTES.md <<'EOF'
+          **Amethyst v3.4.1** — English-first wrapper and Quizlet games + completion delay. The iOS wrapper forces English (navigator.language, deviceGuiLanguage, Accept-Language) and ignores cancelled navigation errors instead of showing "Could not load the page". Quizlet injector 0.3.0 answers Blast, Blocks (Bausteine) and Charms (Juwelen) and adds two 1–30 s completion-delay sliders: normal and live, with a countdown in auto mode. The ANTON injector is unchanged from 3.3.7.
+
+          ### What's new in 3.4.1
+          - **Fully English UI**: document-start script pins navigator.language/languages to en-US, writes deviceGuiLanguage=en_us, sets html lang=en and adds Accept-Language en-US to fetch/XHR; wrapper requests send the same header; CFBundleDevelopmentRegion is en.
+          - **No more -999 alert**: NSURLErrorCancelled and frameLoadInterruptedByPolicyChange (WebKit 102) are treated as normal SPA/redirect cancellation.
+          - **Quizlet 0.3.0 games**: /blast/<setId>, /blocks/<setId>, /charms/<setId> and /<setId>/blast routes; prompt/option/input selectors from the React/Phaser chunks; auto-advance on Next.
+          - **Quizlet completion delay (1–30 s)**: separate normal and live sliders in the Config tab; auto-answer and match auto-solve wait out the delay before acting; countdown shown in the auto line; Answer now stays instant.
+          - **ANTON injector**: reverted to the 3.3.7 build — no ANTON changes in this release.
+          - **Versions**: iOS 3.4.1 (build 23), Quizlet 0.3.0, ANTON injector 3.2.5.
+
           **Amethyst v3.4.0** — English-first wrapper, Quizlet games, completion delay. The iOS wrapper now forces English (navigator.language, deviceGuiLanguage, Accept-Language on requests and fetch/XHR), ignores cancelled navigation errors instead of showing "Could not load the page", and the Quizlet injector 0.2.0 answers Blast, Blocks (Bausteine) and Charms (Juwelen). A Completion delay (1–30 s) holds every lesson finish, next-lesson hop and game round end in both live and normal modes. Three IPAs ship: `AntonCheat-ios.ipa` (ANTON + Kahoot + Quizlet), `Kahoot-ios.ipa`, `Quizlet-ios.ipa`.
 
           ### What's new in 3.4.0

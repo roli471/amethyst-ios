@@ -37,6 +37,7 @@ function handleUrlChange() {
   state.answered = Object.create(null);
   state.auto.lastKey = "";
   resetMatchRuntimeState();
+  resetDelayGate();
   var urlId = setIdFromLocation();
   if (prevSet && urlId !== prevSet) {
     state.terms = [];
@@ -62,6 +63,80 @@ function handleUrlChange() {
   return true;
 }
 
+/* Stable id for the question / advance currently on screen. A new key starts
+   the completion-delay countdown again. */
+function delayKeyForScan(scan) {
+  if (!scan) return "";
+  var mode = scan.mode || state.mode || "";
+  if (scan.kind === "none" && scan.advance && scan.advance.el) {
+    return mode + "|advance|" + (scan.advance.label || "") + "|" + (scan.note || "");
+  }
+  var promptKey = scan.prompt && scan.prompt.key ? scan.prompt.key : "";
+  return mode + "|" + (scan.kind || "") + "|" + promptKey + "|" + (scan.promptText || "") + "|" + (scan.answer || "");
+}
+
+function delayRemainingSec() {
+  if (!settings.auto) return 0;
+  var left = state.delay.until - Date.now();
+  return left > 0 ? Math.ceil(left / 1000) : 0;
+}
+
+/* Auto-answer waits out the mode's completion delay. Manual Answer now and a
+   manual match burst skip the gate. */
+function tickAutoWithDelay(now, mode) {
+  var scan = (state.scan && state.scanAt && now - state.scanAt < 200) ? state.scan : recomputeScan();
+  var key = delayKeyForScan(scan);
+  if (key !== state.delay.key) {
+    state.delay.key = key;
+    state.delay.since = now;
+    state.delay.until = now + delayMsForMode(mode);
+  }
+  if (now >= state.delay.until && now - state.auto.lastRun >= settings.interval) {
+    autoStep(scan);
+  }
+}
+
+function tickMatchWithDelay(now, mode) {
+  var m = state.match;
+  var burst = now < m.burstUntil;
+  if (!burst && !settings.matchAuto && !m.pending && !m.lastPair) return;
+  var dkey = "match|" + (location.pathname || "");
+  if (state.delay.key !== dkey) {
+    state.delay.key = dkey;
+    state.delay.since = now;
+    state.delay.until = now + delayMsForMode(mode);
+    state.delay.matchStarted = false;
+  }
+  if (burst) {
+    state.delay.matchStarted = true;
+    tickMatch();
+    return;
+  }
+  if (!state.delay.matchStarted) {
+    var tiles = [];
+    try { tiles = scanMatchTiles(); } catch (e) { tiles = []; }
+    if (!tiles.length) {
+      state.delay.since = now;
+      state.delay.until = now + delayMsForMode(mode);
+      return;
+    }
+    if (now < state.delay.until) return;
+    state.delay.matchStarted = true;
+    tickMatch();
+    return;
+  }
+  var left = [];
+  try { left = scanMatchTiles(); } catch (e2) { left = []; }
+  if (!left.length && !m.pending && !m.lastPair) {
+    /* board cleared: the next board gets a fresh completion delay */
+    state.delay.matchStarted = false;
+    state.delay.since = now;
+    state.delay.until = now + delayMsForMode(mode);
+    return;
+  }
+  tickMatch();
+}
+
 function tick() {
   try {
     var now = Date.now();
@@ -79,11 +154,9 @@ function tick() {
 
     var mode = state.mode;
     if (mode === "match") {
-      tickMatch();
+      tickMatchWithDelay(now, mode);
     } else if (settings.auto && mode !== "page" && mode !== "set" && mode !== "flashcards") {
-      if (now - state.auto.lastRun >= settings.interval) {
-        autoStep();
-      }
+      tickAutoWithDelay(now, mode);
     }
 
     var gap = 1500;
@@ -177,8 +250,12 @@ function publicApi() {
         else if (k === "interval") {
           var n = Number(patch[k]);
           if (isFinite(n)) settings.interval = clamp(Math.round(n), 250, 2000);
+        } else if (k === "delayNormal" || k === "delayLive") {
+          var d = Number(patch[k]);
+          if (isFinite(d)) settings[k] = clampDelay(d);
         }
       }
+      resetDelayGate();
       saveSettings();
       applyBubbleVisibility();
       state.lastPaintSig = "";
@@ -187,6 +264,7 @@ function publicApi() {
     },
     resetSettings: function () {
       resetSettings();
+      resetDelayGate();
       applyBubbleVisibility();
       state.lastPaintSig = "";
       if (state.panelOpen) paint(true);

@@ -68,14 +68,11 @@ for (const target of targets) {
 }
 
 /* userscript: metadata block + the same bundle */
-const headerSrc = readFileSync(join(src, "00-header.js"), "utf8");
-const versionMatch = /var VERSION = "([^"]+)"/.exec(headerSrc);
-const version = versionMatch ? versionMatch[1] : "0.0.0";
 mkdirSync(join(root, "dist"), { recursive: true });
 const userscript = `// ==UserScript==
 // @name         Amethyst for ANTON
 // @namespace    llc.olltaterfx.amethyst
-// @version      ${version}
+// @version      3.2.5
 // @description  On-device answer key, autopilot and score lab for anton.app
 // @match        https://anton.app/*
 // @match        https://*.anton.app/*

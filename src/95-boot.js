@@ -14,7 +14,6 @@ function gameTick() {
     return;
   }
   maybeAutoRetry();
-  maybeAutoInjectScore();
   if (els.hud) {
     els.hud.style.display = state.settings.gameHud ? "" : "none";
     els.hud.textContent = g.title + " · " + (g.lastValue != null ? g.lastValue : "—");

@@ -300,10 +300,10 @@ function actionNow() {
 
 /* ----- auto loop ----- */
 
-function autoStep() {
+function autoStep(preScan) {
   var now = Date.now();
   state.auto.lastRun = now;
-  var scan = recomputeScan();
+  var scan = preScan || recomputeScan();
   if (scan.mode === "match" || scan.mode === "flashcards" || scan.mode === "set" || scan.mode === "page") return false;
 
   if (solveScan(scan)) {

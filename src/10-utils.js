@@ -26,25 +26,9 @@ function loadSettings() {
       if (typeof stored[k] === typeof DEFAULTS[k]) out[k] = stored[k];
     }
   }
-  out.completionDelay = clampCompletionDelay(out.completionDelay);
   out.hidden = false;
   state.settings = out;
   state.hidden = false;
-}
-
-/* 1–30 s hold before a lesson finish, next-lesson hop or game retry fires.
-   Shared by live/autopilot, the one-tap win, slow complete and games. */
-function clampCompletionDelay(value) {
-  var n = Math.round(Number(value));
-  if (!isFinite(n)) n = Number(DEFAULTS.completionDelay) || 5;
-  return Math.max(1, Math.min(30, n));
-}
-
-function completionDelayMs() {
-  var raw = state.settings && state.settings.completionDelay != null
-    ? state.settings.completionDelay
-    : DEFAULTS.completionDelay;
-  return clampCompletionDelay(raw) * 1000;
 }
 
 var saveTimer = null;

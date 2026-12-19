@@ -16,8 +16,8 @@
  * Source is split under src/ and stitched into one file by tools/build.mjs.
  */
 
-var VERSION = "3.4.0";
-var BUILD_TAG = "amethyst.3.4.0";
+var VERSION = "3.2.5";
+var BUILD_TAG = "amethyst.3.2.5";
 
 if (window.__antonCheatLoaded) {
   /* a previous run may have set the flag without mounting (Safari shortcuts
@@ -145,8 +145,6 @@ var DEFAULTS = {
   /* pacing */
   slowRealistic: true,
   slowSeconds: 1,
-  completionDelay: 5,
-  completionCountdown: true,
 
   /* games */
   scoreMultiplier: 1,
@@ -159,7 +157,6 @@ var DEFAULTS = {
   gameSpeed: 1,
   soundOn: true,
   gameHud: true,
-  autoInjectScore: false,
 
   /* panel */
   theme: "void",
@@ -264,7 +261,6 @@ var state = {
   beaconNode: null,
   answerRevealUntil: 0,
   slow: { running: false, timer: null, lp: null, mode: "", index: 0, n: 0, need: 0 },
-  winPending: null,
   gamePausedByUs: false,
   bypassScore: false,
   lastProgress: "",
@@ -339,25 +335,9 @@ function loadSettings() {
       if (typeof stored[k] === typeof DEFAULTS[k]) out[k] = stored[k];
     }
   }
-  out.completionDelay = clampCompletionDelay(out.completionDelay);
   out.hidden = false;
   state.settings = out;
   state.hidden = false;
-}
-
-/* 1–30 s hold before a lesson finish, next-lesson hop or game retry fires.
-   Shared by live/autopilot, the one-tap win, slow complete and games. */
-function clampCompletionDelay(value) {
-  var n = Math.round(Number(value));
-  if (!isFinite(n)) n = Number(DEFAULTS.completionDelay) || 5;
-  return Math.max(1, Math.min(30, n));
-}
-
-function completionDelayMs() {
-  var raw = state.settings && state.settings.completionDelay != null
-    ? state.settings.completionDelay
-    : DEFAULTS.completionDelay;
-  return clampCompletionDelay(raw) * 1000;
 }
 
 var saveTimer = null;
@@ -1890,8 +1870,6 @@ function pilotReset(slide, lp) {
   p.stuckAt = Date.now();
   p.nudges = 0;
   p.lastCheckedAt = 0;
-  p.finalHoldKey = "";
-  p.finishingToast = 0;
   state.info = p.plan;
   state.plan = p.plan;
   state.stats.pilotRuns++;
@@ -1982,37 +1960,6 @@ function planApplied(plan, slide) {
   return typedStateOk(plan, slide);
 }
 
-/* ---------- completion delay ---------- */
-
-/* True only when the level player exposes a slide list and we are on its
-   last slide. Unknown slide counts never hold, so nothing can stall. */
-function onFinalSlide(lp, slide) {
-  try {
-    var slides = scriptValue(lp, "slides");
-    if (!Array.isArray(slides) || slides.length < 2) return false;
-    var idx = Number(scriptValue(lp, "currentSlideIndex"));
-    if (!isFinite(idx)) return false;
-    return idx >= slides.length - 1;
-  } catch (e) {
-    return false;
-  }
-}
-
-/* Hold the last check/continue once for completionDelay so the finish is not
-   instant. Returns true while the hold is armed or counting down. */
-function pilotFinalHold(lp, slide, now) {
-  if (!onFinalSlide(lp, slide)) return false;
-  var p = state.pilot;
-  if (p.finalHoldKey === p.key) return false;
-  p.finalHoldKey = p.key;
-  p.phase = "finishing";
-  p.nextAt = now + completionDelayMs();
-  if (state.settings.completionCountdown) {
-    toast("final slide · finishing in " + clampCompletionDelay(state.settings.completionDelay) + "s");
-  }
-  return true;
-}
-
 async function pilotAct(lp, slide) {
   var s = state.settings;
   var p = state.pilot;
@@ -2030,7 +1977,6 @@ async function pilotAct(lp, slide) {
   }
 
   if (plan.content) {
-    if (doAdvance && pilotFinalHold(lp, slide, now)) return;
     if (doAdvance) {
       var moved = clickContinue(slide) || clickCheck(slide);
       p.checked = false;
@@ -2089,7 +2035,6 @@ async function pilotAct(lp, slide) {
   }
 
   if (!p.checked) {
-    if (pilotFinalHold(lp, slide, now)) return;
     var checked = clickCheck(slide);
     if (!checked) {
       /* no check control: content slide or already graded, move on */
@@ -2188,7 +2133,6 @@ async function pilotTick() {
     p.active = true;
     if (p.phase !== "done") {
       p.phase = "done";
-      p.finishedAt = Date.now();
       state.stats.wins++;
       state.stats.lessonWins = (state.stats.lessonWins || 0) + 1;
       saveStats();
@@ -2200,16 +2144,13 @@ async function pilotTick() {
         speak("lesson done", { whisper: true, silent: true, volume: 0.3 });
       }
     }
-    if (!p.finishedAt) p.finishedAt = Date.now();
     if ((state.settings.pilotMarathon || state.settings.autoNextLesson) &&
-        Date.now() - p.finishedAt >= completionDelayMs() &&
         Date.now() - (p.lastNudge || 0) > 1400) {
       p.lastNudge = Date.now();
       clickNavNext();
     }
     return;
   }
-  p.finishedAt = 0;
   var slide = scriptValue(lp, "currentSlide");
   if (!slide) {
     p.active = false;
@@ -2497,36 +2438,13 @@ function repairFinishEvent(ev) {
   }, 900);
 }
 
-function winLessonNow(force) {
-  var immediate = force === true;
+function winLessonNow() {
   var lp = currentPlayer();
   if (!lp) {
     var ev = finishPageEvent();
     if (ev) { repairFinishEvent(ev); return; }
     toast("open a lesson first");
     return;
-  }
-  if (!scriptValue(lp, "isFinished")) {
-    /* Second press inside the hold skips the wait; a fresh press arms it. */
-    if (state.winPending) {
-      clearTimeout(state.winPending.timer);
-      state.winPending = null;
-      immediate = true;
-    } else if (!immediate) {
-      var wait = completionDelayMs();
-      toast("finishing in " + Math.round(wait / 1000) + "s · tap again to skip");
-      state.winPending = {
-        at: Date.now() + wait,
-        timer: setTimeout(function () {
-          state.winPending = null;
-          winLessonNow(true);
-        }, wait)
-      };
-      return;
-    }
-  } else if (state.winPending) {
-    clearTimeout(state.winPending.timer);
-    state.winPending = null;
   }
   var info = fillBarAllGreen(lp);
 
@@ -2676,20 +2594,12 @@ function slowStep() {
   var lp = slow.lp || currentPlayer();
   if (!lp) { endSlow(null); return; }
   if (scriptValue(lp, "isFinished")) {
-    if (!slow.finishedAt) {
-      slow.finishedAt = Date.now();
-      if (state.settings.completionCountdown) {
-        toast("lesson done · finishing in " + clampCompletionDelay(state.settings.completionDelay) + "s");
-      }
-    }
-    if (Date.now() - slow.finishedAt < completionDelayMs()) { paintSlow(); return; }
     state.stats.wins++;
     state.stats.slowWins++;
     saveStats();
     endSlow("lesson finished");
     return;
   }
-  slow.finishedAt = 0;
   slow.dwell++;
   var seconds = Math.max(1, Number(state.settings.slowSeconds) || 1);
   if (slow.dwell < seconds) { paintSlow(); return; }
@@ -3738,72 +3648,28 @@ async function injectScore() {
   }
 }
 
-/* Try-again / next-round button shown when an ANTON game round ends. */
-function findRetryButton() {
-  var game = state.game;
-  if (!game) return null;
-  var options = buttonTextCandidates(state.slide);
-  var re = /(try again|retry|restart|play again|reintentar|nochmal|weiter|next|continue)/i;
-  for (var i = 0; i < options.length; i++) {
-    if (re.test(options[i].text)) return options[i];
-  }
-  return null;
-}
-
 function autoRetryGame() {
   if (!state.settings.autoRetry) return false;
-  var hit = findRetryButton();
-  if (!hit) return false;
-  clickElement(hit.el);
-  dlog("retry", hit.text);
-  return true;
-}
-
-var lastRetryAt = 0;
-var retrySeenAt = 0;
-function maybeAutoRetry() {
-  var now = Date.now();
-  var hit = (state.settings.autoRetry || state.settings.autoInjectScore) ? findRetryButton() : null;
-  if (!hit) {
-    retrySeenAt = 0;
-    return false;
-  }
-  if (!retrySeenAt) retrySeenAt = now;
-  /* Hold the round end for completionDelay before the retry click fires. */
-  if (now - retrySeenAt < completionDelayMs()) return false;
-  if (state.settings.autoRetry) {
-    if (now - lastRetryAt < 1500) return false;
-    if (autoRetryGame()) lastRetryAt = now;
-    retrySeenAt = now;
-    return true;
+  var game = state.game;
+  if (!game) return false;
+  var options = buttonTextCandidates(state.slide);
+  var re = /(try again|retry|restart|play again|reintentar)/i;
+  for (var i = 0; i < options.length; i++) {
+    if (re.test(options[i].text)) {
+      clickElement(options[i].el);
+      dlog("retry", options[i].text);
+      return true;
+    }
   }
   return false;
 }
 
-/* ---------- auto score inject on round end ---------- */
-
-var autoInjectRoundKey = "";
-var autoInjectAt = 0;
-function maybeAutoInjectScore() {
-  if (!state.settings.autoInjectScore) {
-    autoInjectRoundKey = "";
-    autoInjectAt = 0;
-    return false;
-  }
-  var hit = findRetryButton();
-  if (!hit) {
-    autoInjectRoundKey = "";
-    autoInjectAt = 0;
-    return false;
-  }
-  var key = (state.game && state.game.title ? state.game.title : "") + "|" + rawText(hit.text);
-  if (autoInjectRoundKey === key && autoInjectAt) return false;
-  if (!autoInjectAt) autoInjectAt = Date.now();
-  if (Date.now() - autoInjectAt < completionDelayMs()) return false;
-  autoInjectRoundKey = key;
-  autoInjectAt = 0;
-  injectScore();
-  return true;
+var lastRetryAt = 0;
+function maybeAutoRetry() {
+  if (!state.settings.autoRetry) return;
+  var now = Date.now();
+  if (now - lastRetryAt < 7000) return;
+  if (autoRetryGame()) lastRetryAt = now;
 }
 
 /* ---------- loot lab ---------- */
@@ -5920,8 +5786,6 @@ function addField(parent, key, label, desc, opts) {
   input.addEventListener("change", function () {
     var v = input.value;
     if (opts.number) v = Number(v) || 0;
-    if (opts.min != null && typeof v === "number" && v < opts.min) v = opts.min;
-    if (opts.max != null && typeof v === "number" && v > opts.max) v = opts.max;
     state.settings[key] = v;
     onSettingChange(key);
     saveSettings();
@@ -6144,9 +6008,6 @@ function onSettingChange(key) {
     case "tabHotkeys":
       paintQuickBar();
       break;
-    case "completionDelay":
-      state.settings.completionDelay = clampCompletionDelay(state.settings.completionDelay);
-      break;
     default:
       break;
   }
@@ -6242,8 +6103,6 @@ function renderLesson() {
     { value: 60, label: "instant" }
   ]);
   addToggle(scroll, "pilotHuman", "Human jitter", "Random delay per action so the pacing is not metronomic.");
-  addField(scroll, "completionDelay", "Completion delay (s)", "1–30 s hold before a lesson finishes or moves on, live and normal modes.", { type: "number", number: true, min: 1, max: 30 });
-  addToggle(scroll, "completionCountdown", "Delay countdown toast", "Show the remaining hold when the final slide is done.");
   addToggle(scroll, "pilotMarathon", "Marathon", "When a lesson ends, hunt the next level button.");
   addToggle(scroll, "autoNextLesson", "Next lesson", "Press the next-level/continue button on the finish screen.");
 
@@ -6312,7 +6171,6 @@ function paintLessonLive() {
         if (p.busy) text = "acting";
         else if (p.phase === "step") text = "step " + Math.min(p.index + 1, (p.plan && p.plan.steps.length) || 1) + "/" + ((p.plan && p.plan.steps.length) || 1);
         else if (p.phase === "advance") text = "advance";
-        else if (p.phase === "finishing") text = "finishing";
         else if (p.phase === "done") text = "done";
         else text = "watching";
       }
@@ -6399,8 +6257,7 @@ function renderGames() {
     { value: 2, label: "2×" }
   ]);
   addToggle(scroll, "soundOn", "Game sounds", "setSoundsEnabled on pixiApp.");
-  addToggle(scroll, "autoRetry", "Auto retry", "Press try-again controls when the round ends, after the completion delay.");
-  addToggle(scroll, "autoInjectScore", "Auto inject score", "Wait the completion delay, then submit the score over the real one when the round ends.");
+  addToggle(scroll, "autoRetry", "Auto retry", "Press try-again controls when the round ends.");
   addToggle(scroll, "gameHud", "Floating HUD", "Small game/score chip on screen.");
 
   sec(scroll, "Recent scores");
@@ -6448,8 +6305,6 @@ function renderTools() {
   addToggle(scroll, "pilotFallback", "Solution fallback", "Press the app's solution when the DOM is unreadable. Counts as wrong in 3-star mode.");
   addToggle(scroll, "solverWatchdog", "Stall watchdog", "When nothing goes green for a while, press solution instead of waiting.");
   addField(scroll, "pilotMaxTries", "Max tries", "Retries per step before moving on.", { type: "number", number: true });
-  addField(scroll, "completionDelay", "Completion delay (s)", "1–30 s hold before a lesson finishes or moves on, live and normal modes.", { type: "number", number: true, min: 1, max: 30 });
-  addToggle(scroll, "completionCountdown", "Delay countdown toast", "Show the remaining hold when the final slide is done.");
   addToggle(scroll, "pilotForceSkip", "Force skip", "Call playNextSlide when a slide won't advance. Breaks stars.");
   addToggle(scroll, "pilotMarathon", "Marathon", "Hunt the next level on the finish screen.");
 
@@ -7085,7 +6940,6 @@ function gameTick() {
     return;
   }
   maybeAutoRetry();
-  maybeAutoInjectScore();
   if (els.hud) {
     els.hud.style.display = state.settings.gameHud ? "" : "none";
     els.hud.textContent = g.title + " · " + (g.lastValue != null ? g.lastValue : "—");
